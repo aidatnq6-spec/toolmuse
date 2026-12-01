@@ -20,8 +20,16 @@ export const getOwnedScene = (userId: string, sceneId: string) =>
 /** 400 response if the user has not saved a Google key yet, else null. Lets routes fail fast before queueing work. */
 export async function requireApiKey(userId: string): Promise<Response | null> {
   if (env.MEDIA_MODE === "offline") return null;
-  const key = await db.apiKey.findUnique({ where: { userId }, select: { id: true } });
+  const key = await db.apiKey.findUnique({ where: { userId_provider: { userId, provider: "google" } }, select: { id: true } });
   return key ? null : jsonError("Bạn chưa nhập API key", 400);
+}
+
+/** 400 if the project's video source needs an OpenRouter key the user has not saved. */
+export async function requireVideoKey(userId: string, projectConfig: unknown): Promise<Response | null> {
+  const provider = (projectConfig as { videoProvider?: string } | null)?.videoProvider;
+  if (provider !== "openrouter") return null;
+  const key = await db.apiKey.findUnique({ where: { userId_provider: { userId, provider: "openrouter" } }, select: { id: true } });
+  return key ? null : jsonError("Bạn chưa nhập API key OpenRouter", 400);
 }
 
 export const isBusy = (status: string) => status === "queued" || status === "running";

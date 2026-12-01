@@ -45,7 +45,7 @@ model User {
   createdAt    DateTime     @default(now())
   sessions     Session[]
   presets      UserPreset[]
-  apiKey       ApiKey?
+  apiKeys      ApiKey[]
   projects     Project[]
   jobs         Job[]
 }
@@ -61,11 +61,15 @@ model Session {
 
 model ApiKey {
   id         String   @id @default(cuid())
-  userId     String   @unique
+  userId     String
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// "google" (Gemini API) or "openrouter"
+  provider   String   @default("google")
   ciphertext Bytes
   last4      String
   createdAt  DateTime @default(now())
+
+  @@unique([userId, provider])
 }
 
 model Project {

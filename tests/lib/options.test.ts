@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { HOOKS, MOODS, ProjectConfigDraftSchema, ProjectConfigSchema, VISUAL_STYLES, VOICE_PRESETS, estimateGoogleCost, getTemplate, getTemplates } from "@/lib/project/options";
+import { HOOKS, MOODS, ProjectConfigDraftSchema, ProjectConfigSchema, VISUAL_STYLES, VOICE_PRESETS, estimateVideoCost, getTemplate, getTemplates } from "@/lib/project/options";
 
 const base = {
   templateId: "review",
@@ -41,9 +41,9 @@ describe("templates", () => {
   });
 });
 
-describe("estimateGoogleCost", () => {
+describe("estimateVideoCost", () => {
   it("multiplies scene count by SCENE_SECONDS", () => {
-    expect(estimateGoogleCost(ProjectConfigSchema.parse(base)).seconds).toBe(4 * 8);
+    expect(estimateVideoCost(ProjectConfigSchema.parse(base)).seconds).toBe(4 * 8);
   });
 });
 

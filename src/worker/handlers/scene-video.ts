@@ -6,6 +6,8 @@ import { UserError } from "@/lib/google/errors";
 import { generateSceneVideo } from "@/lib/google/video";
 import { env } from "@/lib/env";
 import { mockSceneVideo } from "@/lib/media/mock";
+import { getUserKey } from "@/lib/apikey";
+import { OR_MSG, generateSceneVideoOpenRouter } from "@/lib/openrouter/video";
 import { deleteObject, getObject, projectKey, putObject } from "@/lib/storage";
 import { registerHandler, type HandlerCtx } from "@/worker/runner";
 import { loadProjectContext } from "@/worker/handlers/context";
@@ -19,10 +21,18 @@ export async function handleSceneVideo(job: Job, ctx: HandlerCtx): Promise<void>
     if (scene.imageStatus !== "done" || !scene.imageKey) throw new UserError("Cần tạo ảnh cảnh này trước");
     const { config, project } = await loadProjectContext(job.projectId);
     const image = await getObject(scene.imageKey);
-    const bytes =
-      env.MEDIA_MODE !== "google"
-        ? await mockSceneVideo(image, env.SCENE_SECONDS, config.aspectRatio)
-        : await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config, { globalStyle: project.globalStyle });
+    // OpenRouter is always a real call (it is chosen per project); Google follows MEDIA_MODE.
+    let bytes: Buffer;
+    if (config.videoProvider === "openrouter") {
+      const orKey = await getUserKey(job.userId, "openrouter");
+      if (!orKey) throw new UserError(OR_MSG.noKey);
+      bytes = await generateSceneVideoOpenRouter(orKey, image, scene, config, { globalStyle: project.globalStyle });
+    } else {
+      bytes =
+        env.MEDIA_MODE !== "google"
+          ? await mockSceneVideo(image, env.SCENE_SECONDS, config.aspectRatio)
+          : await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config, { globalStyle: project.globalStyle });
+    }
     const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/video-${randomUUID()}.mp4`);
     await putObject(key, bytes, "video/mp4");
     if (scene.videoKey) await deleteObject(scene.videoKey).catch(() => {});

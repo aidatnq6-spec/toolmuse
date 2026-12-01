@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-export function ApiKeyForm({ initialLast4 }: { initialLast4: string | null }) {
+export function ApiKeyForm({ initialLast4, provider = "google" }: { initialLast4: string | null; provider?: "google" | "openrouter" }) {
   const [last4, setLast4] = useState(initialLast4);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -11,7 +11,7 @@ export function ApiKeyForm({ initialLast4 }: { initialLast4: string | null }) {
     const form = e.currentTarget;
     setBusy(true);
     setMsg(null);
-    const res = await fetch("/api/api-key", {
+    const res = await fetch(provider === "openrouter" ? "/api/api-key?provider=openrouter" : "/api/api-key", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ apiKey: new FormData(form).get("apiKey") }),

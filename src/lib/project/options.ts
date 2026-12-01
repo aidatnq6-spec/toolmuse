@@ -57,6 +57,8 @@ const fields = {
   verbatimScript: z.string().max(5000).optional(),
   hook: z.enum(Object.keys(HOOKS) as [HookId, ...HookId[]]),
   aspectRatio: z.enum(["9:16", "16:9"]),
+  /** Where scene videos are made: Google (Gemini Omni) or OpenRouter (Veo 3.1 Lite). */
+  videoProvider: z.enum(["google", "openrouter"]),
   autoRetry: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   sceneCount: z.number().int().min(1).max(12),
 };
@@ -73,6 +75,7 @@ export function upgradeConfig(raw: unknown): unknown {
   if (!(MOODS as readonly string[]).includes(c.mood as string)) c.mood = MOODS[0];
   c.hook ??= "auto";
   c.aspectRatio ??= "9:16";
+  c.videoProvider ??= "google";
   c.autoRetry ??= 0;
   return c;
 }
@@ -112,7 +115,12 @@ export function pickValidDraft(body: unknown): { valid: Partial<ProjectConfig>; 
 
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
 
-export function estimateGoogleCost(config: ProjectConfig): { seconds: number; note: string } {
+/** Approximate USD per second of 720p video (Gemini Omni 1.2 Flash; OpenRouter Veo 3.1 Lite "from" price). */
+export const VIDEO_USD_PER_SECOND = { google: 0.07, openrouter: 0.05 } as const;
+
+export function estimateVideoCost(config: ProjectConfig): { seconds: number; usd: number; note: string } {
   const seconds = config.sceneCount * env.SCENE_SECONDS;
-  return { seconds, note: `${config.sceneCount} cảnh × ${env.SCENE_SECONDS} giây = ${seconds} giây video Gemini Omni (tính phí theo giây trên tài khoản Google của bạn)` };
+  const usd = seconds * VIDEO_USD_PER_SECOND[config.videoProvider];
+  const where = config.videoProvider === "openrouter" ? "OpenRouter · Veo 3.1 Lite (tài khoản OpenRouter)" : "Gemini Omni (tài khoản Google)";
+  return { seconds, usd, note: `${config.sceneCount} cảnh × ${env.SCENE_SECONDS} giây = ${seconds} giây video ${where}, ước tính ~${usd.toFixed(2)} USD` };
 }

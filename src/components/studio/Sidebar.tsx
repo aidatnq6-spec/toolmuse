@@ -25,6 +25,7 @@ const DEFAULTS: Cfg = {
   verbatimScript: "",
   hook: "auto",
   aspectRatio: "9:16",
+  videoProvider: "google",
   autoRetry: 0,
   sceneCount: 4,
 };
@@ -204,6 +205,21 @@ export function Sidebar({
             </label>
             <SelectField label="Tỷ lệ" value={cfg.aspectRatio} options={[["9:16", "9:16"], ["16:9", "16:9"]]} onChange={(v) => set("aspectRatio", v)} />
           </div>
+          <SelectField
+            id="f-videoProvider"
+            label="Nguồn tạo video"
+            value={cfg.videoProvider}
+            options={[
+              ["google", data.mediaMode === "google" ? "Google · Gemini Omni" : "Google · Gemini Omni (đang ở chế độ thử)"],
+              ["openrouter", "OpenRouter · Veo 3.1 Lite"],
+            ]}
+            onChange={(v) => set("videoProvider", v)}
+          />
+          {cfg.videoProvider === "openrouter" && (
+            <p className="text-[11px] leading-snug text-muted">
+              Gọi thật qua OpenRouter, trừ tiền tài khoản OpenRouter của bạn (~0,05 USD/giây). Nhập key ở <a href="/cai-dat" className="text-accent underline">Cài đặt</a>.
+            </p>
+          )}
           <SelectField
             label="Tự tạo lại khi lỗi"
             value={String(cfg.autoRetry) as "0" | "1" | "2"}

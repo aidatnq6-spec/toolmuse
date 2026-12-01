@@ -2,7 +2,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { buildFlowPrompt } from "@/lib/project/flow";
 import { signedUrl } from "@/lib/storage";
-import { ProjectConfigSchema, estimateGoogleCost, upgradeConfig, type ProjectConfig } from "@/lib/project/options";
+import { ProjectConfigSchema, estimateVideoCost, upgradeConfig, type ProjectConfig } from "@/lib/project/options";
 
 export type StepStatus = "idle" | "queued" | "running" | "done" | "failed";
 
@@ -111,7 +111,7 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
       })),
     ),
     scriptJob: project.jobs[0] ? { status: project.jobs[0].status, error: project.jobs[0].error ?? undefined } : null,
-    costEstimate: parsed.success ? estimateGoogleCost(parsed.data) : null,
+    costEstimate: parsed.success ? estimateVideoCost(parsed.data) : null,
     mockMedia: env.MEDIA_MODE !== "google",
     mediaMode: env.MEDIA_MODE,
   };

@@ -47,17 +47,34 @@ export async function validateGoogleKey(
   }
 }
 
-export async function saveUserKey(userId: string, apiKey: string): Promise<void> {
+export type KeyProvider = "google" | "openrouter";
+
+export async function saveUserKey(userId: string, apiKey: string, provider: KeyProvider = "google"): Promise<void> {
   const data = { ciphertext: new Uint8Array(encryptSecret(apiKey)), last4: last4(apiKey) };
-  await db.apiKey.upsert({ where: { userId }, create: { userId, ...data }, update: data });
+  await db.apiKey.upsert({ where: { userId_provider: { userId, provider } }, create: { userId, provider, ...data }, update: data });
 }
 
 /** Server-only: decrypted key or null. */
-export async function getUserKey(userId: string): Promise<string | null> {
-  const row = await db.apiKey.findUnique({ where: { userId } });
+export async function getUserKey(userId: string, provider: KeyProvider = "google"): Promise<string | null> {
+  const row = await db.apiKey.findUnique({ where: { userId_provider: { userId, provider } } });
   return row ? decryptSecret(Buffer.from(row.ciphertext)) : null;
 }
 
-export async function getUserKeyLast4(userId: string): Promise<string | null> {
-  return (await db.apiKey.findUnique({ where: { userId }, select: { last4: true } }))?.last4 ?? null;
+export async function getUserKeyLast4(userId: string, provider: KeyProvider = "google"): Promise<string | null> {
+  return (await db.apiKey.findUnique({ where: { userId_provider: { userId, provider } }, select: { last4: true } }))?.last4 ?? null;
+}
+
+/** Checks an OpenRouter key: /credits answers 401 for a bad key and 200 or 403 (non-management key) for a working one. */
+export async function validateOpenRouterKey(
+  apiKey: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ ok: true } | { ok: false; reason: KeyReason }> {
+  try {
+    const res = await fetchImpl("https://openrouter.ai/api/v1/credits", { headers: { Authorization: `Bearer ${apiKey}` } });
+    if (res.status === 401) return { ok: false, reason: "invalid" };
+    if (res.status === 429) return { ok: false, reason: "quota" };
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "network" };
+  }
 }
