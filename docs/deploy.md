@@ -1,0 +1,97 @@
+# Triển khai Muse lên VPS
+
+Hướng dẫn dựng Muse trên một máy chủ Linux (Ubuntu 24.04) cho khoảng 100 khách.
+
+## 1. Chuẩn bị
+
+| Thứ cần có | Ghi chú |
+|---|---|
+| VPS 4 vCPU / 8 GB RAM / 80 GB SSD | Ubuntu 24.04, đã cài Docker + Docker Compose (`curl -fsSL https://get.docker.com \| sh`) |
+| Tên miền | Trỏ bản ghi A (ví dụ `app.muse.vn`) về IP của VPS |
+| Cloudflare R2 | Tạo bucket `muse` và một API token quyền *Object Read & Write* cho bucket đó |
+| Mô hình Google | ID mô hình chốt từ bước thử nghiệm (`docs/superpowers/spikes/`) |
+
+## 2. Cài đặt lần đầu
+
+```bash
+sudo mkdir -p /opt/muse && sudo chown $USER /opt/muse
+git clone <địa-chỉ-repo> /opt/muse && cd /opt/muse
+cp .env.example .env
+```
+
+Sửa `/opt/muse/.env`:
+
+```ini
+MUSE_DOMAIN=app.muse.vn
+POSTGRES_PASSWORD=<mật khẩu dài, ngẫu nhiên>
+DATABASE_URL=postgresql://muse:<cùng mật khẩu trên>@postgres:5432/muse
+
+# Tạo bằng: openssl rand -base64 32   (GIỮ KỸ: mất khóa này = mất toàn bộ API key khách đã lưu)
+MUSE_MASTER_KEY=
+SESSION_SECRET=<openssl rand -hex 32>
+
+S3_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+S3_REGION=auto
+S3_BUCKET=muse
+S3_ACCESS_KEY_ID=<từ token R2>
+S3_SECRET_ACCESS_KEY=<từ token R2>
+
+GEMINI_TEXT_MODEL=...
+GEMINI_IMAGE_MODEL=...
+VEO_MODEL=...
+GEMINI_TTS_MODEL=...
+AUDIO_MODE=veo        # hoặc tts, theo kết quả thử nghiệm
+SCENE_SECONDS=8       # theo giới hạn mô hình Veo đang dùng
+```
+
+Chạy:
+
+```bash
+chmod +x scripts/*.sh
+./scripts/deploy.sh
+```
+
+Caddy tự xin chứng chỉ HTTPS. Mở `https://app.muse.vn/dang-nhap` để kiểm tra.
+
+## 3. Kiểm tra sau khi lên (bắt buộc lần đầu)
+
+1. `docker compose -f docker-compose.prod.yml logs worker | grep ready` → thấy `[worker] ready`.
+2. Đăng ký tài khoản, nhập API key Google ở **Cài đặt**.
+3. Làm một video 1 cảnh từ đầu đến cuối.
+4. **Bấm "Tải video"**: file tải về phải có tên tiếng Việt đúng dấu (kiểm tra R2 trả đúng tên file — phần này chưa thử được trên máy phát triển).
+5. Xem video có phụ đề tiếng Việt đúng dấu.
+
+## 4. Sao lưu cơ sở dữ liệu
+
+```bash
+crontab -e
+# thêm dòng:
+30 3 * * * /opt/muse/scripts/backup-db.sh >> /opt/muse/backups/backup.log 2>&1
+```
+
+Bản sao lưu nằm ở `/opt/muse/backups/`, giữ 14 ngày. Nên chép định kỳ ra nơi khác (ví dụ một bucket R2 riêng).
+Sao lưu thêm file `.env` (đặc biệt `MUSE_MASTER_KEY`) ở nơi an toàn, tách khỏi VPS.
+
+Khôi phục:
+
+```bash
+gunzip -c backups/muse-YYYY-MM-DD.sql.gz | docker compose -f docker-compose.prod.yml exec -T postgres psql -U muse muse
+```
+
+## 5. Cập nhật phiên bản mới
+
+```bash
+cd /opt/muse && ./scripts/deploy.sh
+```
+
+Script tự kéo code mới, build lại, chạy migration rồi khởi động lại.
+
+## 6. Xem log, xử lý sự cố
+
+```bash
+docker compose -f docker-compose.prod.yml logs -f web      # giao diện, API
+docker compose -f docker-compose.prod.yml logs -f worker   # tạo kịch bản, ảnh, video, ghép phim
+```
+
+- Video kẹt ở "Đang tạo" quá 15 phút → worker tự báo lỗi. Nếu worker bị khởi động lại giữa chừng, việc đang chạy có thể kẹt ở "Đang tạo": khách bấm "Tạo lại" sau khi trạng thái chuyển lỗi, hoặc báo cho quản trị.
+- Ảnh/video tự xóa sau 30 ngày không chỉnh sửa (chạy lúc 03:00 hằng ngày).
