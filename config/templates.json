@@ -1,0 +1,7 @@
+[
+  { "id": "review", "name": "Review sản phẩm", "description": "Nhân vật giới thiệu và khen điểm nổi bật của sản phẩm", "scriptGuidance": "Mở đầu gây chú ý trong 2 giây, giới thiệu sản phẩm, nêu 2–3 điểm nổi bật nhìn thấy được, kết bằng lời kêu gọi mua hàng." },
+  { "id": "dap_hop", "name": "Đập hộp", "description": "Mở hộp và khám phá sản phẩm lần đầu", "scriptGuidance": "Cảnh cầm hộp, mở hộp, lấy sản phẩm ra, cận cảnh chi tiết, phản ứng bất ngờ thích thú, kêu gọi mua." },
+  { "id": "truoc_sau", "name": "So sánh trước – sau", "description": "Vấn đề trước khi dùng và kết quả sau khi dùng", "scriptGuidance": "Cảnh đầu nêu vấn đề, các cảnh giữa dùng sản phẩm, cảnh cuối cho thấy kết quả rõ ràng, kêu gọi mua." },
+  { "id": "ke_chuyen", "name": "Kể chuyện", "description": "Một câu chuyện ngắn đời thường có sản phẩm", "scriptGuidance": "Một tình huống đời thường có mở – thân – kết, sản phẩm xuất hiện tự nhiên như lời giải, kết bằng cảm xúc tích cực." },
+  { "id": "pov_dung_thu", "name": "POV dùng thử", "description": "Góc nhìn người dùng đang trải nghiệm sản phẩm", "scriptGuidance": "Góc nhìn thứ nhất, tay cầm sản phẩm, thao tác dùng thử từng bước, lời thoại như đang nói với bạn bè." }
+]

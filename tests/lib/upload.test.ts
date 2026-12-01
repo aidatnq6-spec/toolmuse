@@ -1,0 +1,47 @@
+import { describe, it, expect } from "vitest";
+import sharp from "sharp";
+import { validateUpload, validateMusic, normalizeImage, checkInputs } from "@/lib/project/upload";
+
+const png = () => sharp({ create: { width: 3000, height: 1000, channels: 3, background: "#f00" } }).png().toBuffer();
+const file = (bytes: Buffer, name = "a.jpg", mime = "image/jpeg") => ({ name, mime, size: bytes.length, bytes });
+
+describe("validateUpload", () => {
+  it("accepts a real PNG regardless of name", async () => {
+    expect(validateUpload(file(await png(), "x.txt", "text/plain"))).toEqual({ ok: true, mime: "image/png" });
+  });
+  it("rejects PDF bytes renamed to .jpg", () => {
+    const pdf = Buffer.from("%PDF-1.7\n...");
+    expect(validateUpload(file(pdf)).ok).toBe(false);
+  });
+  it("rejects files over 10 MB", async () => {
+    const big = Buffer.concat([await png(), Buffer.alloc(10 * 1024 * 1024)]);
+    expect(validateUpload(file(big))).toEqual({ ok: false, message: "Ảnh quá lớn (tối đa 10 MB)" });
+  });
+  it("rejects HEIC with a conversion hint", () => {
+    const heic = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypheic"), Buffer.alloc(32)]);
+    expect(validateUpload(file(heic, "IMG_1.HEIC"))).toEqual({ ok: false, message: "Vui lòng chuyển ảnh sang JPG/PNG" });
+  });
+});
+
+describe("validateMusic", () => {
+  it("accepts MP3 with ID3 header and rejects images", async () => {
+    expect(validateMusic(file(Buffer.concat([Buffer.from("ID3"), Buffer.alloc(100)]), "a.mp3")).ok).toBe(true);
+    expect(validateMusic(file(await png(), "a.mp3")).ok).toBe(false);
+  });
+});
+
+describe("normalizeImage", () => {
+  it("converts to JPEG no larger than 2048px", async () => {
+    const out = await normalizeImage(await png());
+    const meta = await sharp(out).metadata();
+    expect(meta.format).toBe("jpeg");
+    expect(Math.max(meta.width!, meta.height!)).toBe(2048);
+  });
+});
+
+describe("checkInputs", () => {
+  it("requires at least one product image", () => {
+    expect(checkInputs([{ kind: "character" }])).toBe("Cần ít nhất 1 ảnh sản phẩm");
+    expect(checkInputs([{ kind: "product" }])).toBeNull();
+  });
+});
