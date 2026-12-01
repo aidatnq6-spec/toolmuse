@@ -1,7 +1,9 @@
 import type { Job, JobType } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { getUserKey } from "@/lib/apikey";
-import { UserError } from "@/lib/google/errors";
+import { KeyError, getUserKey } from "@/lib/apikey";
+import { MSG, UserError } from "@/lib/google/errors";
+import { enqueue } from "@/lib/jobs/queue";
+import { ProjectConfigSchema } from "@/lib/project/options";
 import { failJobDomain } from "@/worker/recovery";
 
 export type HandlerCtx = { apiKey: string };
@@ -34,13 +36,41 @@ async function finish(jobId: string, status: "done" | "failed", error?: string) 
   await db.job.update({ where: { id: jobId }, data: { status, error: error ?? null, finishedAt: new Date() } });
 }
 
+const NOT_RETRYABLE = new Set<string>([
+  MSG.blockedScene,
+  MSG.blockedPrompt,
+  MSG.noCredit,
+  MSG.noModel,
+  "Bạn chưa nhập API key",
+  "Cần tạo ảnh cảnh này trước",
+]);
+
+/** Worth another attempt? Overload/network yes; content refusal, bad key, no credit, missing input never. */
+export function isRetryable(err: unknown): boolean {
+  if (err instanceof KeyError) return false;
+  const msg = (err as { userMessage?: string })?.userMessage;
+  return !msg || !NOT_RETRYABLE.has(msg);
+}
+
+/** "Tự tạo lại khi lỗi": queue another attempt of a scene job if the project allows it. Returns true if queued. */
+async function maybeRetry(job: Job, err: unknown): Promise<boolean> {
+  if ((job.type !== "scene_image" && job.type !== "scene_video") || !job.sceneId || !isRetryable(err)) return false;
+  const project = await db.project.findUnique({ where: { id: job.projectId }, select: { config: true } });
+  const cfg = ProjectConfigSchema.safeParse(project?.config);
+  if (!cfg.success || cfg.data.autoRetry <= job.attempt) return false;
+  const field = job.type === "scene_image" ? "imageStatus" : "videoStatus";
+  await db.scene.update({ where: { id: job.sceneId }, data: { [field]: "queued", error: null } });
+  await enqueue({ userId: job.userId, projectId: job.projectId, type: job.type, sceneId: job.sceneId, attempt: job.attempt + 1 });
+  return true;
+}
+
 /** Every failure path ends here: the Job row and the scene/render/project it worked on both become retryable. */
 async function fail(job: Job, err: unknown): Promise<"failed"> {
   const userMessage = (err as { userMessage?: string })?.userMessage;
   if (!userMessage) console.error(`[worker] job ${job.id} (${job.type}) failed:`, (err as Error)?.stack ?? err);
   const message = userMessage ?? GENERIC_ERROR;
   await finish(job.id, "failed", message);
-  await failJobDomain(job, message);
+  if (!(await maybeRetry(job, err).catch(() => false))) await failJobDomain(job, message);
   return "failed";
 }
 

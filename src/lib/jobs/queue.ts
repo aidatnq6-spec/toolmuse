@@ -39,7 +39,7 @@ export async function stopQueue(opts: { graceful?: boolean; timeoutMs?: number }
 }
 
 /** Creates a queued Job row and its pg-boss message. No automatic retries: users retry from the UI. */
-export async function enqueue(input: { userId: string; projectId: string; type: JobType; sceneId?: string }): Promise<string> {
+export async function enqueue(input: { userId: string; projectId: string; type: JobType; sceneId?: string; attempt?: number }): Promise<string> {
   const job = await db.job.create({ data: { ...input, status: "queued" } });
   await send(job.id, input.type);
   return job.id;
