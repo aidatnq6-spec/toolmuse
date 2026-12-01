@@ -59,17 +59,27 @@ async function main() {
   }
   console.log("✓ uploaded character + product");
 
+  // Studio autosave first (partial), then the full config like step ①.
+  await call(`/api/projects/${id}/config?draft=1`, json("PUT", { productName: "Dê nỉ nhung trang trí Tết sừng vàng", sceneCount: 3 }));
   await call(`/api/projects/${id}/config`, json("PUT", {
     templateId: "review", faceMode: "lo_mat", visualStyle: "Vlog thực tế", mood: "Vui tươi, năng lượng",
     idea: "Nhân vật review con dê nỉ trang trí Tết trong phòng khách", productName: "Dê nỉ nhung trang trí Tết sừng vàng",
     dialogue: true, region: "nam", voice: "nu", speechRate: 1.2, speechMode: "tu_nhien", sceneCount: 3,
+    voicePreset: "nam-nu-tre", hook: "cau_hoi", aspectRatio: "9:16", autoRetry: 1,
   }));
   console.log("✓ config saved");
 
   await call(`/api/projects/${id}/script`, { method: "POST" });
   const s1 = await waitFor(id, "script", (s) => s.scenes.length > 0 || s.scriptJob?.status === "failed");
   if (!s1.scenes.length) throw new Error("script failed: " + s1.scriptJob?.error);
-  for (const sc of s1.scenes) console.log(`  cảnh ${sc.index + 1}: ${sc.dialogue}`);
+  console.log(`  phong cách chung: ${s1.project.globalStyle}`);
+  for (const sc of s1.scenes) console.log(`  cảnh ${sc.index + 1} [${sc.title}]: ${sc.dialogue}`);
+  await call(`/api/scenes/${s1.scenes[1].id}`, json("PATCH", { muteOnMerge: true }));
+  const logoForm = new FormData();
+  logoForm.set("kind", "logo");
+  logoForm.set("file", new File([new Uint8Array(await sharp(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="140"><rect width="400" height="140" rx="24" fill="#facc15"/><text x="200" y="92" font-size="64" text-anchor="middle" font-family="Arial" font-weight="700" fill="#111">SHOP</text></svg>')).png().toBuffer())], "logo.png"));
+  const logo = await call(`/api/projects/${id}/assets`, { method: "POST", body: logoForm });
+  console.log("✓ style, titles, mute flag, logo");
 
   await call(`/api/projects/${id}/scenes/images`, { method: "POST" });
   await waitFor(id, "scene images", (s) => s.scenes.every((x: any) => x.imageStatus === "done" || x.imageStatus === "failed"));
@@ -78,7 +88,7 @@ async function main() {
   const failed = s2.scenes.filter((x: any) => x.videoStatus !== "done");
   if (failed.length) throw new Error("scene failures: " + JSON.stringify(failed.map((x: any) => x.error)));
 
-  await call(`/api/projects/${id}/render`, json("POST", { subtitles: true, fontSize: "vua", position: "duoi", speed: 1 }));
+  await call(`/api/projects/${id}/render`, json("POST", { subtitles: true, subtitleStyle: "tiktok", fontSize: "vua", position: "duoi", speed: 1, ctaEnd: true, ctaText: "Bấm giỏ hàng mua ngay", logoAssetId: logo.id, trimSilence: true }));
   const s3 = await waitFor(id, "render", (s) => s.renders[0] && ["done", "failed"].includes(s.renders[0].status));
   const r = s3.renders[0];
   if (r.status !== "done") throw new Error("render failed: " + r.error);
