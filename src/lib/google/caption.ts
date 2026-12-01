@@ -5,7 +5,10 @@ import { db } from "@/lib/db";
 import { ProjectConfigSchema, type ProjectConfig } from "@/lib/project/options";
 import { UserError, mapGoogleError } from "@/lib/google/errors";
 import { parseModelList, withModelFallback } from "@/lib/google/fallback";
+import { dateContext, upcomingTetYear, vnYear } from "@/lib/project/dates";
 import type { ScriptScene } from "@/lib/google/script";
+
+export { upcomingTetYear };
 
 export const CAPTION_FAILED = "Không tạo được caption, vui lòng thử lại";
 const MAX_CAPTION = 300;
@@ -34,6 +37,32 @@ export function truncateCaption(text: string): string {
   return (lastSpace > 0 ? cut.slice(0, lastSpace) : t.slice(0, MAX_CAPTION)).trim();
 }
 
+/**
+ * Hashtags with a past year (e.g. #tet2024) are moved to the right year:
+ * Tết tags to the upcoming Tết, others to this year. Numbers outside 2000–2099 are left alone.
+ */
+export function fixHashtagYears(tags: string[], now = new Date()): string[] {
+  const thisYear = vnYear(now);
+  const tetYear = upcomingTetYear(now);
+  return tags.map((tag) =>
+    tag.replace(/20\d{2}/g, (y) => {
+      const target = /tet|tết/i.test(tag) ? tetYear : thisYear;
+      return Number(y) < target ? String(target) : y;
+    }),
+  );
+}
+
+export function buildCaptionPrompt(config: ProjectConfig, scenes: ScriptScene[], now = new Date()): string {
+  return [
+    "Viết caption đăng TikTok bằng tiếng Việt cho video bán hàng dưới đây.",
+    `${dateContext(now)} Hashtag hoặc caption có năm thì phải dùng đúng năm này, không dùng năm đã qua.`,
+    `Sản phẩm: ${config.productName}. Bắt buộc nhắc tên sản phẩm.`,
+    "Caption tối đa 300 ký tự, giọng thân thiện, có lời kêu gọi mua hàng, không dùng hashtag trong caption.",
+    "Thêm 5 đến 10 hashtag liên quan (không dấu cách).",
+    `Lời thoại video: ${scenes.map((s) => s.dialogue).filter(Boolean).join(" ") || "(không có lời thoại)"}`,
+  ].join("\n");
+}
+
 const Output = z.object({ caption: z.string().min(1), hashtags: z.array(z.string()) });
 
 export async function generateCaption(
@@ -41,13 +70,7 @@ export async function generateCaption(
   config: ProjectConfig,
   scenes: ScriptScene[],
 ): Promise<{ caption: string; hashtags: string[] }> {
-  const prompt = [
-    "Viết caption đăng TikTok bằng tiếng Việt cho video bán hàng dưới đây.",
-    `Sản phẩm: ${config.productName}. Bắt buộc nhắc tên sản phẩm.`,
-    "Caption tối đa 300 ký tự, giọng thân thiện, có lời kêu gọi mua hàng, không dùng hashtag trong caption.",
-    "Thêm 5 đến 10 hashtag liên quan (không dấu cách).",
-    `Lời thoại video: ${scenes.map((s) => s.dialogue).filter(Boolean).join(" ") || "(không có lời thoại)"}`,
-  ].join("\n");
+  const prompt = buildCaptionPrompt(config, scenes);
 
   let res;
   try {
@@ -68,7 +91,7 @@ export async function generateCaption(
   }
   try {
     const out = Output.parse(JSON.parse(res.text ?? ""));
-    return { caption: truncateCaption(out.caption), hashtags: normalizeHashtags(out.hashtags) };
+    return { caption: truncateCaption(out.caption), hashtags: fixHashtagYears(normalizeHashtags(out.hashtags)) };
   } catch (err) {
     throw new UserError(CAPTION_FAILED, err);
   }

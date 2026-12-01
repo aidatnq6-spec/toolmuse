@@ -29,6 +29,11 @@ describe("buildScriptPrompt", () => {
     expect(p).toContain("Mấy bạn ơi đừng treo đồ cũ nữa nè.");
     expect(p).toContain("Chia nguyên văn lời thoại dưới đây vào các cảnh, không sửa, không thêm, không bớt chữ nào");
   });
+  it("tells Gemini today's date so dialogue never names a past year", () => {
+    const p = buildScriptPrompt(config, template, new Date("2026-12-01T10:00:00+07:00"));
+    expect(p).toContain("Hôm nay là 01/12/2026, Tết sắp tới là Tết 2027");
+  });
+
   it("asks for empty dialogue when dialogue is off", () => {
     expect(buildScriptPrompt({ ...config, dialogue: false }, template)).toContain("Video không có lời thoại: để trống trường dialogue");
   });

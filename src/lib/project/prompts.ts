@@ -1,5 +1,6 @@
 import { env } from "@/lib/env";
 import type { ProjectConfig, Template } from "@/lib/project/options";
+import { dateContext } from "@/lib/project/dates";
 
 export const FIXED_CONSTRAINT = "Giữ nguyên nhân vật, bối cảnh, sản phẩm. Không tự ý thay đổi. Không làm biến dạng.";
 
@@ -50,7 +51,7 @@ export function buildVideoPrompt(s: SceneText, c: ProjectConfig, audioMode: "veo
   ].join("\n");
 }
 
-export function buildScriptPrompt(c: ProjectConfig, t: Template): string {
+export function buildScriptPrompt(c: ProjectConfig, t: Template, now = new Date()): string {
   const face = c.faceMode === "lo_mat" ? "Nhân vật lộ mặt, nói trực tiếp vào camera." : "Góc nhìn POV thứ nhất, chỉ thấy tay nhân vật, không lộ mặt.";
   const dialogue = !c.dialogue
     ? "Video không có lời thoại: để trống trường dialogue ở mọi cảnh."
@@ -60,6 +61,7 @@ export function buildScriptPrompt(c: ProjectConfig, t: Template): string {
 
   return [
     "Bạn là biên kịch video ngắn bán hàng trên TikTok tại Việt Nam.",
+    `${dateContext(now)} Nếu nhắc tới năm thì dùng đúng năm này, không dùng năm đã qua.`,
     `Viết kịch bản gồm đúng ${c.sceneCount} cảnh, mỗi cảnh dài ${env.SCENE_SECONDS} giây, video dọc 9:16.`,
     `Kiểu video: ${t.name}. ${t.scriptGuidance}`,
     `Sản phẩm: ${c.productName}.`,
