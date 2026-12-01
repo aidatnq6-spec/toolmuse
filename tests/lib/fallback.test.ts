@@ -30,6 +30,22 @@ describe("withModelFallback", () => {
     }
   });
 
+  it("falls back on network errors that carry no status", async () => {
+    const fn = vi.fn(async (model: string) => {
+      if (model === "a") throw new TypeError("fetch failed");
+      return model;
+    });
+    expect(await withModelFallback(["a", "b"], fn)).toBe("b");
+  });
+
+  it("does not fall back on a bad request", async () => {
+    const fn = vi.fn(async () => {
+      throw err(400);
+    });
+    await expect(withModelFallback(["a", "b"], fn)).rejects.toMatchObject({ status: 400 });
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
   it("does not fall back on a bad key and throws the original error", async () => {
     const fn = vi.fn(async () => {
       throw err(401);

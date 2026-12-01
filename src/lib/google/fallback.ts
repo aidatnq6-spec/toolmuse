@@ -2,12 +2,13 @@
 export const parseModelList = (value: string): string[] =>
   value.split(",").map((s) => s.trim()).filter(Boolean);
 
-/** Overloaded, rate-limited, unknown-model and timed-out calls are worth trying on the next model. */
+/**
+ * Anything another model might succeed at (overload, rate limit, unknown model, timeout, network) is worth a retry
+ * on the next model. A bad request or a bad key (400/401/403) would fail the same way everywhere.
+ */
 function shouldFallBack(err: unknown): boolean {
   const status = (err as { status?: number })?.status;
-  if (status === 503 || status === 429 || status === 404 || status === 500) return true;
-  const name = (err as Error)?.name;
-  return name === "TimeoutError" || name === "AbortError" || /timed? ?out/i.test(String((err as Error)?.message));
+  return !(status === 400 || status === 401 || status === 403);
 }
 
 /** Runs `fn` with each model in turn until one succeeds; errors that a different model won't fix are thrown at once. */
