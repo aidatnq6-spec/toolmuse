@@ -12,6 +12,12 @@ export async function withUser(req: Request, fn: (user: User) => Promise<Respons
   return user ? fn(user) : unauthorized();
 }
 
+/** The scene if its project belongs to the user, else null. */
+export const getOwnedScene = (userId: string, sceneId: string) =>
+  db.scene.findFirst({ where: { id: sceneId, project: { userId } } });
+
+export const isBusy = (status: string) => status === "queued" || status === "running";
+
 /** The project if it belongs to the user, else null (callers answer 404 — never reveal other users' projects). */
 export const getOwnedProject = (userId: string, projectId: string) =>
   db.project.findFirst({ where: { id: projectId, userId } });

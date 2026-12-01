@@ -15,6 +15,24 @@ export const voiceLabel = (c: Pick<ProjectConfig, "voice" | "region">) =>
 /** Rough Vietnamese speaking budget: ~3.5 syllables/second at normal speed, 85% fill. */
 export const maxSyllables = (rate: number) => Math.round(env.SCENE_SECONDS * 3.5 * rate * 0.85);
 
+type SceneText = { description: string; camera: string; action: string; dialogue: string };
+
+const faceLine = (c: Pick<ProjectConfig, "faceMode">) =>
+  c.faceMode === "lo_mat" ? "Nhân vật lộ mặt, nhìn vào camera." : "Góc nhìn POV thứ nhất, chỉ thấy tay, không lộ mặt.";
+
+/** Prompt for one scene's still image (first frame of the scene video). */
+export function buildImagePrompt(s: SceneText, c: ProjectConfig): string {
+  return [
+    "Tạo một ảnh chụp chân thực, khung dọc 9:16, dùng đúng nhân vật và sản phẩm trong ảnh tham chiếu.",
+    `Cảnh: ${s.description}`,
+    `Góc máy: ${s.camera}. Hành động: ${s.action}.`,
+    faceLine(c),
+    `Phong cách hình ảnh: ${c.visualStyle}. Biểu cảm, thần thái: ${c.mood}.`,
+    `Sản phẩm: ${c.productName}. ${FIXED_CONSTRAINT}`,
+    "Không chèn chữ, logo hay watermark vào ảnh.",
+  ].join("\n");
+}
+
 export function buildScriptPrompt(c: ProjectConfig, t: Template): string {
   const face = c.faceMode === "lo_mat" ? "Nhân vật lộ mặt, nói trực tiếp vào camera." : "Góc nhìn POV thứ nhất, chỉ thấy tay nhân vật, không lộ mặt.";
   const dialogue = !c.dialogue

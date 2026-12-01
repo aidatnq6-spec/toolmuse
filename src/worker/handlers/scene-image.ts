@@ -1,0 +1,37 @@
+import { randomUUID } from "node:crypto";
+import type { Job } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { googleClient } from "@/lib/google/client";
+import { generateSceneImage } from "@/lib/google/image";
+import { deleteObject, projectKey, putObject } from "@/lib/storage";
+import { registerHandler, type HandlerCtx } from "@/worker/runner";
+import { loadProjectContext } from "@/worker/handlers/context";
+
+const userMessageOf = (err: unknown) => (err as { userMessage?: string })?.userMessage ?? "Lỗi không xác định, vui lòng thử lại";
+
+export async function handleSceneImage(job: Job, ctx: HandlerCtx): Promise<void> {
+  const scene = await db.scene.findUniqueOrThrow({ where: { id: job.sceneId! } });
+  await db.scene.update({ where: { id: scene.id }, data: { imageStatus: "running", error: null } });
+  try {
+    const { config, refs } = await loadProjectContext(job.projectId);
+    const bytes = await generateSceneImage(
+      googleClient(ctx.apiKey),
+      { character: refs.character.map((r) => r.data), product: refs.product.map((r) => r.data) },
+      scene,
+      config,
+    );
+    const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/image-${randomUUID()}.png`);
+    await putObject(key, bytes, "image/png");
+    if (scene.imageKey) await deleteObject(scene.imageKey).catch(() => {});
+    // A new image invalidates the scene's video.
+    await db.scene.update({
+      where: { id: scene.id },
+      data: { imageStatus: "done", imageKey: key, videoStatus: "idle", error: null },
+    });
+  } catch (err) {
+    await db.scene.update({ where: { id: scene.id }, data: { imageStatus: "failed", error: userMessageOf(err) } });
+    throw err;
+  }
+}
+
+registerHandler("scene_image", handleSceneImage);
