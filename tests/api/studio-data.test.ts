@@ -124,3 +124,35 @@ describe("status DTO", () => {
     expect(body.renders[0]).toMatchObject({ progress: 42, progressText: "Ghép video… 42%" });
   });
 });
+
+describe("review fixes", () => {
+  it("returns v1 configs upgraded so the Studio starts from the right voice", async () => {
+    const { user, project } = await seedProject();
+    await db.project.update({ where: { id: project.id }, data: { config: { ...validConfig, region: "bac", voice: "nam" } } });
+    const body = await (await getStatus(json("GET", await cookieFor(user.id)), ctx({ id: project.id }))).json();
+    expect(body.project.config).toMatchObject({ region: "bac", voice: "nam", voicePreset: "bac-nam-chuan" });
+    expect(body.project.configValid).toBe(true);
+  });
+
+  it("refuses to upload into a scene while its image or video is being made", async () => {
+    const { user, project } = await seedProject();
+    const [scene] = await seedScenes(project.id, 1, { imageStatus: "running" });
+    const res = await uploadToScene(multipart(await cookieFor(user.id), { kind: "image", file: file(await jpeg(), "a.jpg") }), ctx({ sceneId: scene.id }));
+    expect(res.status).toBe(409);
+  });
+
+  it("refuses to change Có sản phẩm while the scene is being made", async () => {
+    const { user, project } = await seedProject();
+    const [scene] = await seedScenes(project.id, 1, { imageStatus: "done", imageKey: "k", videoStatus: "queued" });
+    expect((await patchScene(json("PATCH", await cookieFor(user.id), { hasProduct: false }), ctx({ sceneId: scene.id }))).status).toBe(409);
+  });
+
+  it("refuses scene uploads while a merge is running", async () => {
+    const { user, project } = await seedProject();
+    const [scene] = await seedScenes(project.id, 1, { imageStatus: "done", imageKey: "k", videoStatus: "done", videoKey: "v" });
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "running" } });
+    const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom"), Buffer.alloc(64)]);
+    const res = await uploadToScene(multipart(await cookieFor(user.id), { kind: "video", file: file(mp4, "v.mp4") }), ctx({ sceneId: scene.id }));
+    expect(res.status).toBe(409);
+  });
+});

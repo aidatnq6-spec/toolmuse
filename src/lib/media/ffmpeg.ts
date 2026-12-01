@@ -74,28 +74,48 @@ export const CTA_SECONDS = 2.5;
 const SIZE = { "9:16": [1080, 1920], "16:9": [1920, 1080] } as const;
 
 /** Shop logo width: at most 18% of the video width, height keeps the aspect. */
-export const logoFilter = (videoWidth: number) => `scale=${Math.round(videoWidth * 0.18)}:-1`;
+export const logoFilter = (videoWidth: number, videoHeight: number) =>
+  `scale=w=${Math.round(videoWidth * 0.18)}:h=${Math.round(videoHeight * 0.12)}:force_original_aspect_ratio=decrease`;
+
+/**
+ * CTA text layout: one line, or two lines split at the space nearest the middle, with the font shrunk
+ * so the longest line fits 90% of the width (Be Vietnam Pro Bold is about 0.6 em per character).
+ */
+export function ctaLayout(text: string, W: number, H: number): { lines: string[]; fontSize: number } {
+  const base = Math.round(H / (H > W ? 22 : 13));
+  const clean = text.replace(/\s+/g, " ").trim();
+  let lines = [clean];
+  if (clean.length > 22) {
+    const mid = clean.length / 2;
+    const spaces = [...clean.matchAll(/ /g)].map((m) => m.index!);
+    const cut = spaces.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid))[0];
+    if (cut !== undefined) lines = [clean.slice(0, cut), clean.slice(cut + 1)];
+  }
+  const longest = Math.max(...lines.map((l) => l.length));
+  return { lines, fontSize: Math.min(base, Math.floor((W * 0.9) / (longest * 0.6))) };
+}
 
 export async function mergeScenes(input: MergeInput): Promise<void> {
   const { clips, audio = [], trim = [], mute = [], assPath, musicPath, logoPath, cta, aspect = "9:16", settings, out, onProgress } = input;
   const [W, H] = SIZE[aspect];
   const infos = await Promise.all(clips.map(probe));
   const args: string[] = ["-y", "-nostats", "-progress", "pipe:1"];
-  for (const c of clips) args.push("-i", c);
+  // ffmpeg runs inside a temp work dir, so every input path must be absolute.
+  for (const c of clips) args.push("-i", resolve(c));
   let next = clips.length;
   const voiceIndex = new Map<number, number>();
   audio.forEach((a, i) => {
     if (a) {
       voiceIndex.set(i, next++);
-      args.push("-i", a);
+      args.push("-i", resolve(a));
     }
   });
   const musicIndex = musicPath ? next++ : -1;
-  if (musicPath) args.push("-stream_loop", "-1", "-i", musicPath);
+  if (musicPath) args.push("-stream_loop", "-1", "-i", resolve(musicPath));
   const logoIndex = logoPath ? next++ : -1;
-  if (logoPath) args.push("-i", logoPath);
+  if (logoPath) args.push("-i", resolve(logoPath));
   const ctaIndex = cta ? next++ : -1;
-  if (cta) args.push("-loop", "1", "-t", String(CTA_SECONDS), "-i", cta.imagePath);
+  if (cta) args.push("-loop", "1", "-t", String(CTA_SECONDS), "-i", resolve(cta.imagePath));
 
   const AFMT = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
   const silence = (d: string, label: string) => `anullsrc=r=48000:cl=stereo,atrim=duration=${d},aformat=sample_fmts=fltp[${label}]`;
@@ -125,9 +145,9 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
   let v = "[vs]";
   let a = "[as]";
   if (cta) {
-    const fontSize = Math.round(H / (aspect === "9:16" ? 22 : 13));
+    const { fontSize } = ctaLayout(cta.text, W, H);
     parts.push(
-      `[${ctaIndex}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.4:t=fill,drawtext=fontfile=fonts/BeVietnamPro-Bold.ttf:textfile=cta.txt:fontcolor=white:fontsize=${fontSize}:borderw=5:bordercolor=black:x=(w-text_w)/2:y=(h-text_h)/2,format=yuv420p,trim=duration=${CTA_SECONDS},setpts=PTS-STARTPTS[cv]`,
+      `[${ctaIndex}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.4:t=fill,drawtext=fontfile=fonts/BeVietnamPro-Bold.ttf:textfile=cta.txt:expansion=none:text_align=C:line_spacing=${Math.round(fontSize * 0.25)}:fontcolor=white:fontsize=${fontSize}:borderw=5:bordercolor=black:x=(w-text_w)/2:y=(h-text_h)/2,format=yuv420p,trim=duration=${CTA_SECONDS},setpts=PTS-STARTPTS[cv]`,
     );
     parts.push(silence(String(CTA_SECONDS), "ca"));
     parts.push(`[vs][as][cv][ca]concat=n=2:v=1:a=1[vj][aj]`);
@@ -135,7 +155,7 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
     a = "[aj]";
   }
   if (logoPath) {
-    parts.push(`[${logoIndex}:v]${logoFilter(W)},format=rgba[lg]`);
+    parts.push(`[${logoIndex}:v]${logoFilter(W, H)},format=rgba[lg]`);
     parts.push(`${v}[lg]overlay=main_w-overlay_w-40:40:format=auto[vl]`);
     v = "[vl]";
   }
@@ -155,7 +175,7 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
 
   const totalSec = sceneSeconds / settings.speed + (cta ? CTA_SECONDS : 0);
   const dir = workDir(assPath);
-  if (cta) writeFileSync(join(dir, "cta.txt"), cta.text, "utf8");
+  if (cta) writeFileSync(join(dir, "cta.txt"), ctaLayout(cta.text, W, H).lines.join("\n"), "utf8");
   try {
     await runWithProgress(["-hide_banner", ...args], dir, (sec) => onProgress?.(Math.min(99, Math.round((sec / totalSec) * 100))));
     onProgress?.(100);

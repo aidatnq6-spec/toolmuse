@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getOwnedScene, jsonError, notFound, withUser } from "@/lib/http";
+import { getOwnedScene, jsonError, notFound, sceneMediaBusy, withUser } from "@/lib/http";
 
 type Ctx = { params: Promise<{ sceneId: string }> };
 const Body = z.object({
@@ -19,6 +19,7 @@ export const PATCH = (req: Request, { params }: Ctx) =>
     const { title, hasProduct, muteOnMerge } = parsed.data;
     // Changing "Có sản phẩm" changes what the image should show, so image and video must be made again.
     const productChanged = hasProduct !== undefined && hasProduct !== scene.hasProduct;
+    if (productChanged && (await sceneMediaBusy(scene))) return jsonError("Cảnh này đang được tạo hoặc đang ghép phim, vui lòng đợi", 409);
     await db.scene.update({
       where: { id: scene.id },
       data: {

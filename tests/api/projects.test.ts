@@ -119,3 +119,16 @@ describe("projects API", () => {
     expect(await db.asset.count()).toBe(0);
   });
 });
+
+describe("draft autosave guards", () => {
+  it("never stores a voice that belongs to another region", async () => {
+    const { cookie } = await authedUser("v@b.vn");
+    const id = await newProject(cookie);
+    const draftReq = (body: unknown) =>
+      new Request("http://localhost/x?draft=1", { method: "PUT", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+    await putConfig(draftReq({ region: "bac" }), ctx({ id }));
+    const res = await putConfig(draftReq({ voicePreset: "nam-nu-chuan", sceneCount: 4 }), ctx({ id }));
+    expect((await res.json()).invalid).toContain("voicePreset");
+    expect((await db.project.findUniqueOrThrow({ where: { id } })).config).not.toHaveProperty("voicePreset");
+  });
+});

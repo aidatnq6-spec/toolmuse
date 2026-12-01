@@ -62,7 +62,7 @@ const fields = {
 };
 
 /** Upgrades v1 configs (before the Studio screen) and derives the voice gender from the preset. */
-function upgrade(raw: unknown): unknown {
+export function upgradeConfig(raw: unknown): unknown {
   if (!raw || typeof raw !== "object") return raw;
   const c = { ...(raw as Record<string, unknown>) };
   const region = (["bac", "nam", "tay"].includes(c.region as string) ? c.region : "nam") as Region;
@@ -78,7 +78,7 @@ function upgrade(raw: unknown): unknown {
 }
 
 export const ProjectConfigSchema = z.preprocess(
-  upgrade,
+  upgradeConfig,
   z
     .object(fields)
     .refine((c) => c.speechMode !== "nguyen_van" || !!c.verbatimScript?.trim(), {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { db } from "@/lib/db";
-import { getOwnedScene, jsonError, notFound, withUser } from "@/lib/http";
+import { getOwnedScene, jsonError, notFound, sceneMediaBusy, withUser } from "@/lib/http";
 import { deleteObject, projectKey, putObject } from "@/lib/storage";
 import { validateUpload } from "@/lib/project/upload";
 import { ProjectConfigSchema } from "@/lib/project/options";
@@ -16,6 +16,7 @@ export const POST = (req: Request, { params }: Ctx) =>
   withUser(req, async (user) => {
     const scene = await getOwnedScene(user.id, (await params).sceneId);
     if (!scene) return notFound();
+    if (await sceneMediaBusy(scene)) return jsonError("Cảnh này đang được tạo hoặc đang ghép phim, vui lòng đợi", 409);
     const form = await req.formData().catch(() => null);
     const kind = form?.get("kind");
     const file = form?.get("file");

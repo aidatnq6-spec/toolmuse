@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter } from "@/lib/media/ffmpeg";
+import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter, ctaLayout } from "@/lib/media/ffmpeg";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
 
 const dir = mkdtempSync(join(tmpdir(), "muse-ff-"));
@@ -87,10 +87,6 @@ describe("merge v2", () => {
     expect(b.end).toBeLessThan(2.2);
   });
 
-  it("scales the logo to at most 18% of the video width", () => {
-    expect(logoFilter(1080)).toBe("scale=194:-1");
-    expect(logoFilter(1920)).toBe("scale=346:-1");
-  });
 
   it("merges 16:9 with a 2.5 s CTA card, a logo, trimming and progress", async () => {
     const progress: number[] = [];
@@ -113,3 +109,33 @@ describe("merge v2", () => {
     expect(Math.max(...progress)).toBeGreaterThanOrEqual(95);
   }, 120_000);
 });
+
+describe("review fixes — CTA and logo", () => {
+  it("lays long CTA text out on two lines and shrinks the font to fit", () => {
+    const { lines, fontSize } = ctaLayout("Giảm ngay 50% cho 100 khách đầu tiên, bấm giỏ hàng mua ngay nhé", 1080, 1920);
+    expect(lines).toHaveLength(2);
+    const longest = Math.max(...lines.map((l) => l.length));
+    expect(fontSize * longest * 0.6).toBeLessThanOrEqual(1080 * 0.9);
+  });
+
+  it("bounds the logo by width and height", () => {
+    expect(logoFilter(1080, 1920)).toBe("scale=w=194:h=230:force_original_aspect_ratio=decrease");
+  });
+
+  it("renders a CTA containing % without failing", async () => {
+    await mergeScenes({
+      clips: [p("b.mp4")],
+      cta: { imagePath: p("product.png"), text: "Giảm 50% hôm nay \ chốt liền" },
+      settings: RenderSettingsSchema.parse({}),
+      out: p("pct.mp4"),
+    });
+    expect((await probe(p("pct.mp4"))).duration).toBeGreaterThan(4.2);
+  }, 120_000);
+});
+
+describe("ctaLayout keeps every letter", () => {
+  it("only collapses whitespace", () => {
+    expect(ctaLayout("Mua   sắm  sale sốc", 1080, 1920).lines.join(" ")).toBe("Mua sắm sale sốc");
+  });
+});
+

@@ -1,6 +1,7 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { getOwnedProject, jsonError, notFound, withUser } from "@/lib/http";
-import { ProjectConfigSchema, pickValidDraft } from "@/lib/project/options";
+import { ProjectConfigSchema, getVoicePreset, pickValidDraft } from "@/lib/project/options";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -17,8 +18,15 @@ export const PUT = (req: Request, { params }: Ctx) =>
     if (new URL(req.url).searchParams.get("draft") === "1") {
       const { valid, invalid } = pickValidDraft(body);
       if (!Object.keys(valid).length && invalid.length) return jsonError("Cấu hình không hợp lệ", 400);
-      const merged = { ...((project.config ?? {}) as Record<string, unknown>), ...valid };
-      await db.project.update({ where: { id: project.id }, data: { config: merged } });
+      const merged: Record<string, unknown> = { ...((project.config ?? {}) as Record<string, unknown>), ...valid };
+      // A voice from another region would make the stored config invalid for every later job.
+      const preset = typeof merged.voicePreset === "string" ? getVoicePreset(merged.voicePreset) : undefined;
+      if (valid.voicePreset && preset && merged.region && preset.region !== merged.region) {
+        merged.voicePreset = (project.config as Record<string, unknown> | null)?.voicePreset;
+        if (merged.voicePreset === undefined) delete merged.voicePreset;
+        invalid.push("voicePreset");
+      }
+      await db.project.update({ where: { id: project.id }, data: { config: merged as Prisma.InputJsonObject } });
       return Response.json({ ok: true, invalid, valid: ProjectConfigSchema.safeParse(merged).success });
     }
 

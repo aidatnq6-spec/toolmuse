@@ -22,8 +22,14 @@ export async function requireApiKey(userId: string): Promise<Response | null> {
   return key ? null : jsonError("Bạn chưa nhập API key", 400);
 }
 
-export const isBusy =(status: string) => status === "queued" || status === "running";
+export const isBusy = (status: string) => status === "queued" || status === "running";
 
 /** The project if it belongs to the user, else null (callers answer 404 — never reveal other users' projects). */
 export const getOwnedProject = (userId: string, projectId: string) =>
   db.project.findFirst({ where: { id: projectId, userId } });
+
+/** True while this scene's image/video is being made or a merge of its project is running. */
+export async function sceneMediaBusy(scene: { projectId: string; imageStatus: string; videoStatus: string }): Promise<boolean> {
+  if (isBusy(scene.imageStatus) || isBusy(scene.videoStatus)) return true;
+  return (await db.render.count({ where: { projectId: scene.projectId, status: { in: ["queued", "running"] } } })) > 0;
+}

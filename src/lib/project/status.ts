@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { signedUrl } from "@/lib/storage";
-import { ProjectConfigSchema, estimateGoogleCost, type ProjectConfig } from "@/lib/project/options";
+import { ProjectConfigSchema, estimateGoogleCost, upgradeConfig, type ProjectConfig } from "@/lib/project/options";
 
 export type StepStatus = "idle" | "queued" | "running" | "done" | "failed";
 
@@ -64,7 +64,8 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
   });
   if (!project) return null;
   const parsed = ProjectConfigSchema.safeParse(project.config);
-  const config = (project.config ?? {}) as Partial<ProjectConfig>;
+  // Upgraded (v1 → v2) so the Studio sidebar starts from the voice the project really uses.
+  const config = (upgradeConfig(project.config ?? {}) ?? {}) as Partial<ProjectConfig>;
 
   return {
     project: { id: project.id, title: project.title, status: project.status, config, configValid: parsed.success, globalStyle: project.globalStyle },
