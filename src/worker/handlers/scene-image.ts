@@ -3,6 +3,8 @@ import type { Job } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { googleClient } from "@/lib/google/client";
 import { generateSceneImage } from "@/lib/google/image";
+import { env } from "@/lib/env";
+import { mockSceneImage } from "@/lib/media/mock";
 import { deleteObject, projectKey, putObject } from "@/lib/storage";
 import { registerHandler, type HandlerCtx } from "@/worker/runner";
 import { loadProjectContext } from "@/worker/handlers/context";
@@ -14,12 +16,11 @@ export async function handleSceneImage(job: Job, ctx: HandlerCtx): Promise<void>
   await db.scene.update({ where: { id: scene.id }, data: { imageStatus: "running", error: null } });
   try {
     const { config, refs } = await loadProjectContext(job.projectId);
-    const bytes = await generateSceneImage(
-      googleClient(ctx.apiKey),
-      { character: refs.character.map((r) => r.data), product: refs.product.map((r) => r.data) },
-      scene,
-      config,
-    );
+    const photos = { character: refs.character.map((r) => r.data), product: refs.product.map((r) => r.data) };
+    const bytes =
+      env.MEDIA_MODE === "mock"
+        ? await mockSceneImage(photos, scene.index)
+        : await generateSceneImage(googleClient(ctx.apiKey), photos, scene, config);
     const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/image-${randomUUID()}.png`);
     await putObject(key, bytes, "image/png");
     if (scene.imageKey) await deleteObject(scene.imageKey).catch(() => {});

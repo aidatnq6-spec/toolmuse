@@ -35,6 +35,7 @@ describe("GET /api/projects/[id]", () => {
     expect(body.renders[0]).toMatchObject({ status: "done", caption: "c", hashtags: ["#a"] });
     expect(body.renders[0].downloadUrl).toMatch(/^http/);
     expect(body.costEstimate.seconds).toBe(4 * 8);
+    expect(body.mockMedia).toBe(false);
     expect(JSON.stringify(body)).not.toContain("storageKey");
   });
 

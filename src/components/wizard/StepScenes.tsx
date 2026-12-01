@@ -43,6 +43,11 @@ export function StepScenes({ data, refresh, next }: StepProps) {
           Tạo video tất cả cảnh
         </Button>
       </Card>
+      {data.mockMedia && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          Chế độ thử: ảnh và video cảnh được làm từ ảnh bạn tải lên (không gọi Google, không tốn phí). Bật thanh toán Google rồi đặt MEDIA_MODE=google để dùng AI thật.
+        </p>
+      )}
       <ErrorText>{error}</ErrorText>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {scenes.map((s) => (

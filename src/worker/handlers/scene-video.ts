@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { googleClient } from "@/lib/google/client";
 import { UserError } from "@/lib/google/errors";
 import { generateSceneVideo } from "@/lib/google/video";
+import { env } from "@/lib/env";
+import { mockSceneVideo } from "@/lib/media/mock";
 import { deleteObject, getObject, projectKey, putObject } from "@/lib/storage";
 import { registerHandler, type HandlerCtx } from "@/worker/runner";
 import { loadProjectContext } from "@/worker/handlers/context";
@@ -17,7 +19,10 @@ export async function handleSceneVideo(job: Job, ctx: HandlerCtx): Promise<void>
     if (scene.imageStatus !== "done" || !scene.imageKey) throw new UserError("Cần tạo ảnh cảnh này trước");
     const { config } = await loadProjectContext(job.projectId);
     const image = await getObject(scene.imageKey);
-    const bytes = await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config);
+    const bytes =
+      env.MEDIA_MODE === "mock"
+        ? await mockSceneVideo(image, env.SCENE_SECONDS)
+        : await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config);
     const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/video-${randomUUID()}.mp4`);
     await putObject(key, bytes, "video/mp4");
     if (scene.videoKey) await deleteObject(scene.videoKey).catch(() => {});

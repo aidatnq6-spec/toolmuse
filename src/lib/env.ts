@@ -19,6 +19,8 @@ const schema = z.object({
   GEMINI_TTS_MODEL: z.string().min(1),
   AUDIO_MODE: z.enum(["veo", "tts"]),
   SCENE_SECONDS: z.coerce.number().int().positive(),
+  /** "mock": scene images/videos are made locally from the uploaded photos (no Google image/video cost). */
+  MEDIA_MODE: z.enum(["google", "mock"]).default("google"),
 });
 
 export type Env = z.infer<typeof schema>;

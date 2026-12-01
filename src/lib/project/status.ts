@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { signedUrl } from "@/lib/storage";
 import { ProjectConfigSchema, estimateGoogleCost, type ProjectConfig } from "@/lib/project/options";
 
@@ -37,6 +38,8 @@ export type ProjectStatusDTO = {
   renders: RenderDTO[];
   scriptJob: { status: StepStatus; error?: string } | null;
   costEstimate: { seconds: number; note: string } | null;
+  /** Test mode: scene images/videos are made locally, not by Google. */
+  mockMedia: boolean;
 };
 
 const url = (key: string | null | undefined, name?: string) => (key ? signedUrl(key, 3600, name) : Promise.resolve(undefined));
@@ -93,5 +96,6 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
     ),
     scriptJob: project.jobs[0] ? { status: project.jobs[0].status, error: project.jobs[0].error ?? undefined } : null,
     costEstimate: parsed.success ? estimateGoogleCost(parsed.data) : null,
+    mockMedia: env.MEDIA_MODE === "mock",
   };
 }
