@@ -58,6 +58,27 @@ describe("handleRender", () => {
     expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("done");
   }, 120_000);
 
+  it("stores caption and hashtags after merging", async () => {
+    const { user, project } = await projectWithVideos(1);
+    await db.render.create({ data: { projectId: project.id, settings: {} } });
+    const job = await db.job.create({ data: { userId: user.id, projectId: project.id, type: "render" } });
+    await handleRender(job, { apiKey: "k" });
+    const render = await db.render.findFirstOrThrow();
+    expect(render.caption).toBe("Dê nỉ xinh lắm nha");
+    expect(render.hashtags).toEqual(["#tet", "#trangtritet"]);
+  }, 120_000);
+
+  it("keeps the render done when the caption fails", async () => {
+    const { user, project } = await projectWithVideos(1);
+    generateContent.mockRejectedValue(Object.assign(new Error("x"), { status: 500 }));
+    await db.render.create({ data: { projectId: project.id, settings: {} } });
+    const job = await db.job.create({ data: { userId: user.id, projectId: project.id, type: "render" } });
+    await handleRender(job, { apiKey: "k" });
+    const render = await db.render.findFirstOrThrow();
+    expect(render.status).toBe("done");
+    expect(render.caption).toBeNull();
+  }, 120_000);
+
   it("fails with a clear message when a scene has no video", async () => {
     const { user, project } = await projectWithVideos(2);
     await db.scene.updateMany({ where: { projectId: project.id, index: 1 }, data: { videoStatus: "failed" } });

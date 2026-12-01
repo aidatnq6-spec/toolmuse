@@ -5,6 +5,8 @@ import type { Job } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { UserError } from "@/lib/google/errors";
+import { captionRender } from "@/lib/google/caption";
+import { googleClient } from "@/lib/google/client";
 import { mergeScenes, probe } from "@/lib/media/ffmpeg";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
 import { getObject, projectKey, putObject } from "@/lib/storage";
@@ -15,10 +17,10 @@ export const MISSING_VOICE = "Còn cảnh chưa có giọng đọc, hãy tạo l
 
 const userMessageOf = (err: unknown) => (err as { userMessage?: string })?.userMessage ?? "Lỗi không xác định, vui lòng thử lại";
 
-/** Hook for post-merge steps (caption). Replaced by Task 13. */
-export type AfterRender = (job: Job, ctx: HandlerCtx, renderId: string) => Promise<void>;
-let afterRender: AfterRender = async () => {};
-export const setAfterRender = (fn: AfterRender) => void (afterRender = fn);
+/** After merging: write caption + hashtags. Failure leaves the render done with an empty caption. */
+const afterRender = async (_job: Job, ctx: HandlerCtx, renderId: string) => {
+  await captionRender(googleClient(ctx.apiKey), renderId);
+};
 
 export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
   const render = await db.render.findFirstOrThrow({

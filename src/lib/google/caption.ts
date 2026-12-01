@@ -1,0 +1,86 @@
+import { Type, type GoogleGenAI } from "@google/genai";
+import { z } from "zod";
+import { env } from "@/lib/env";
+import { db } from "@/lib/db";
+import { ProjectConfigSchema, type ProjectConfig } from "@/lib/project/options";
+import { UserError, mapGoogleError } from "@/lib/google/errors";
+import type { ScriptScene } from "@/lib/google/script";
+
+export const CAPTION_FAILED = "Không tạo được caption, vui lòng thử lại";
+const MAX_CAPTION = 300;
+const MAX_TAGS = 10;
+
+export function normalizeHashtags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const body = raw.replace(/#/g, "").replace(/\s+/g, "");
+    if (!body) continue;
+    const key = body.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(`#${body.toLowerCase()}`);
+    if (out.length === MAX_TAGS) break;
+  }
+  return out;
+}
+
+export function truncateCaption(text: string): string {
+  const t = text.trim();
+  if (t.length <= MAX_CAPTION) return t;
+  const cut = t.slice(0, MAX_CAPTION + 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > 0 ? cut.slice(0, lastSpace) : t.slice(0, MAX_CAPTION)).trim();
+}
+
+const Output = z.object({ caption: z.string().min(1), hashtags: z.array(z.string()) });
+
+export async function generateCaption(
+  ai: GoogleGenAI,
+  config: ProjectConfig,
+  scenes: ScriptScene[],
+): Promise<{ caption: string; hashtags: string[] }> {
+  const prompt = [
+    "Viết caption đăng TikTok bằng tiếng Việt cho video bán hàng dưới đây.",
+    `Sản phẩm: ${config.productName}. Bắt buộc nhắc tên sản phẩm.`,
+    "Caption tối đa 300 ký tự, giọng thân thiện, có lời kêu gọi mua hàng, không dùng hashtag trong caption.",
+    "Thêm 5 đến 10 hashtag liên quan (không dấu cách).",
+    `Lời thoại video: ${scenes.map((s) => s.dialogue).filter(Boolean).join(" ") || "(không có lời thoại)"}`,
+  ].join("\n");
+
+  let res;
+  try {
+    res = await ai.models.generateContent({
+      model: env.GEMINI_TEXT_MODEL,
+      contents: prompt,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: { caption: { type: Type.STRING }, hashtags: { type: Type.ARRAY, items: { type: Type.STRING } } },
+          required: ["caption", "hashtags"],
+        },
+      },
+    });
+  } catch (err) {
+    throw mapGoogleError(err);
+  }
+  try {
+    const out = Output.parse(JSON.parse(res.text ?? ""));
+    return { caption: truncateCaption(out.caption), hashtags: normalizeHashtags(out.hashtags) };
+  } catch (err) {
+    throw new UserError(CAPTION_FAILED, err);
+  }
+}
+
+/** Generates and stores the caption for a finished render. */
+export async function captionRender(ai: GoogleGenAI, renderId: string): Promise<{ caption: string; hashtags: string[] }> {
+  const render = await db.render.findUniqueOrThrow({
+    where: { id: renderId },
+    include: { project: { include: { scenes: { orderBy: { index: "asc" } } } } },
+  });
+  const config = ProjectConfigSchema.parse(render.project.config);
+  const result = await generateCaption(ai, config, render.project.scenes);
+  await db.render.update({ where: { id: renderId }, data: result });
+  return result;
+}
