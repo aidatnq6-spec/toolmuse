@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { getOwnedScene, jsonError, notFound, withUser } from "@/lib/http";
+import { getOwnedScene, jsonError, notFound, withUser, requireApiKey } from "@/lib/http";
 import { enqueue } from "@/lib/jobs/queue";
 
 type Ctx = { params: Promise<{ sceneId: string }> };
@@ -9,6 +9,8 @@ export const POST = (req: Request, { params }: Ctx) =>
   withUser(req, async (user) => {
     const scene = await getOwnedScene(user.id, (await params).sceneId);
     if (!scene) return notFound();
+    const noKey = await requireApiKey(user.id);
+    if (noKey) return noKey;
     const claimed = await db.scene.updateMany({
       where: { id: scene.id, imageStatus: { notIn: ["queued", "running"] } },
       data: { imageStatus: "queued", error: null },

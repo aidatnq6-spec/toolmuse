@@ -35,13 +35,21 @@ export function contentDisposition(name: string): string {
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
+const SIGN_WINDOW_SEC = 30 * 60;
+
+/**
+ * Presigned GET URL valid for at least `seconds`. The signing time is rounded down to a 30-minute window,
+ * so repeated calls (the wizard polls every 3 s) return the same URL and the browser does not reload media.
+ */
 export async function signedUrl(key: string, seconds = 3600, downloadName?: string): Promise<string> {
   const cmd = new GetObjectCommand({
     Bucket: env.S3_BUCKET,
     Key: key,
     ResponseContentDisposition: downloadName ? contentDisposition(downloadName) : undefined,
   });
-  return getSignedUrl(s3(), cmd, { expiresIn: seconds });
+  const windowMs = SIGN_WINDOW_SEC * 1000;
+  const signingDate = new Date(Math.floor(Date.now() / windowMs) * windowMs);
+  return getSignedUrl(s3(), cmd, { expiresIn: seconds + SIGN_WINDOW_SEC, signingDate });
 }
 
 export async function deleteObject(key: string): Promise<void> {

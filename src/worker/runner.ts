@@ -1,6 +1,8 @@
 import type { Job, JobType } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { getUserKey } from "@/lib/apikey";
+import { UserError } from "@/lib/google/errors";
+import { failJobDomain } from "@/worker/recovery";
 
 export type HandlerCtx = { apiKey: string };
 export type Handler = (job: Job, ctx: HandlerCtx) => Promise<void>;
@@ -32,31 +34,37 @@ async function finish(jobId: string, status: "done" | "failed", error?: string) 
   await db.job.update({ where: { id: jobId }, data: { status, error: error ?? null, finishedAt: new Date() } });
 }
 
+/** Every failure path ends here: the Job row and the scene/render/project it worked on both become retryable. */
+async function fail(job: Job, err: unknown): Promise<"failed"> {
+  const userMessage = (err as { userMessage?: string })?.userMessage;
+  if (!userMessage) console.error(`[worker] job ${job.id} (${job.type}) failed:`, (err as Error)?.stack ?? err);
+  const message = userMessage ?? GENERIC_ERROR;
+  await finish(job.id, "failed", message);
+  await failJobDomain(job, message);
+  return "failed";
+}
+
 export async function runJob(jobId: string): Promise<RunResult> {
   const job = await db.job.findUnique({ where: { id: jobId } });
   if (!job || job.status !== "queued") return "skipped";
-  const handler = handlers.get(job.type);
-  if (!handler) {
-    await finish(job.id, "failed", GENERIC_ERROR);
-    return "failed";
-  }
 
-  const apiKey = await getUserKey(job.userId);
-  if (!apiKey) {
-    await finish(job.id, "failed", "Bạn chưa nhập API key");
-    return "failed";
+  let handler: Handler | undefined;
+  let apiKey: string | null;
+  try {
+    handler = handlers.get(job.type);
+    if (!handler) throw new Error(`no handler for ${job.type}`);
+    apiKey = await getUserKey(job.userId);
+    if (!apiKey) throw new UserError("Bạn chưa nhập API key");
+    if (!(await claim(job))) return "deferred";
+  } catch (err) {
+    return fail(job, err);
   }
-
-  if (!(await claim(job))) return "deferred";
 
   try {
     await handler({ ...job, status: "running" }, { apiKey });
     await finish(job.id, "done");
     return "done";
   } catch (err) {
-    const userMessage = (err as { userMessage?: string })?.userMessage;
-    if (!userMessage) console.error(`[worker] job ${job.id} (${job.type}) failed:`, (err as Error)?.stack ?? err);
-    await finish(job.id, "failed", userMessage ?? GENERIC_ERROR);
-    return "failed";
+    return fail(job, err);
   }
 }

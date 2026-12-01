@@ -32,6 +32,9 @@ services:
     image: muse:latest
     restart: unless-stopped
     env_file: .env
+    # init forwards SIGTERM so the worker can stop gracefully; jobs cut off anyway are failed (retryable) on next start.
+    init: true
+    stop_grace_period: 60s
     command: ["npx", "tsx", "src/worker/index.ts"]
     depends_on:
       postgres: { condition: service_healthy }

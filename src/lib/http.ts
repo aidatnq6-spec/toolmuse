@@ -16,7 +16,13 @@ export async function withUser(req: Request, fn: (user: User) => Promise<Respons
 export const getOwnedScene = (userId: string, sceneId: string) =>
   db.scene.findFirst({ where: { id: sceneId, project: { userId } } });
 
-export const isBusy = (status: string) => status === "queued" || status === "running";
+/** 400 response if the user has not saved a Google key yet, else null. Lets routes fail fast before queueing work. */
+export async function requireApiKey(userId: string): Promise<Response | null> {
+  const key = await db.apiKey.findUnique({ where: { userId }, select: { id: true } });
+  return key ? null : jsonError("Bạn chưa nhập API key", 400);
+}
+
+export const isBusy =(status: string) => status === "queued" || status === "running";
 
 /** The project if it belongs to the user, else null (callers answer 404 — never reveal other users' projects). */
 export const getOwnedProject = (userId: string, projectId: string) =>

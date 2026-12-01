@@ -68,6 +68,20 @@ describe("handleRender", () => {
     expect(render.hashtags).toEqual(["#tet", "#trangtritet"]);
   }, 120_000);
 
+  it("writes the caption before the render is marked done, so the UI never sees done without it", async () => {
+    const { user, project } = await projectWithVideos(1);
+    const statusDuringCaption: string[] = [];
+    generateContent.mockImplementation(async () => {
+      statusDuringCaption.push((await db.render.findFirstOrThrow()).status);
+      return { text: JSON.stringify({ caption: "Xinh", hashtags: ["tet"] }) };
+    });
+    await db.render.create({ data: { projectId: project.id, settings: {} } });
+    const job = await db.job.create({ data: { userId: user.id, projectId: project.id, type: "render" } });
+    await handleRender(job, { apiKey: "k" });
+    expect(statusDuringCaption).toEqual(["running"]);
+    expect((await db.render.findFirstOrThrow()).caption).toBe("Xinh");
+  }, 120_000);
+
   it("keeps the render done when the caption fails", async () => {
     const { user, project } = await projectWithVideos(1);
     generateContent.mockRejectedValue(Object.assign(new Error("x"), { status: 500 }));

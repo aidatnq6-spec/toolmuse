@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { startFakeS3 } from "../helpers/s3";
 import { putObject, getObject, signedUrl, deleteObject, listOlderThan } from "@/lib/storage";
 
@@ -32,6 +32,18 @@ describe("storage", () => {
   it("listOlderThan finds objects under a prefix last modified before a date", async () => {
     expect(await listOlderThan("u/user1/", new Date(Date.now() + 60_000))).toContain(key);
     expect(await listOlderThan("u/user1/", new Date(Date.now() - 60_000))).not.toContain(key);
+  });
+
+  it("returns the same signed URL for calls seconds apart so polling does not reload media", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-01T10:15:03Z"));
+      const first = await signedUrl(key);
+      vi.setSystemTime(new Date("2026-12-01T10:15:08Z"));
+      expect(await signedUrl(key)).toBe(first);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("get after delete throws", async () => {

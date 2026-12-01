@@ -63,8 +63,17 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
     await mergeScenes({ clips, audio, assPath, musicPath, settings, out });
     const outputKey = projectKey(job.userId, job.projectId, `renders/${render.id}.mp4`);
     await putObject(outputKey, readFileSync(out), "video/mp4");
+    await db.render.update({ where: { id: render.id }, data: { outputKey } });
+
+    // Caption before "done": the UI stops polling once the render is done.
+    try {
+      await afterRender(job, ctx, render.id);
+    } catch (err) {
+      console.error(`[render] caption failed for ${render.id}:`, (err as Error)?.message);
+    }
+
     await db.$transaction([
-      db.render.update({ where: { id: render.id }, data: { status: "done", outputKey } }),
+      db.render.update({ where: { id: render.id }, data: { status: "done" } }),
       db.project.update({ where: { id: job.projectId }, data: { status: "done" } }),
     ]);
   } catch (err) {
@@ -73,12 +82,6 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
     throw err;
   } finally {
     rmSync(dir, { recursive: true, force: true });
-  }
-
-  try {
-    await afterRender(job, ctx, render.id);
-  } catch (err) {
-    console.error(`[render] after-render step failed for ${render.id}:`, (err as Error)?.message);
   }
 }
 

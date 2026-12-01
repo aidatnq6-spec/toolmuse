@@ -50,6 +50,22 @@ describe("POST /api/projects/[id]/script", () => {
     expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("scripting");
   });
 
+  it("refuses to start without an API key", async () => {
+    const { user, project } = await seedProject({ withKey: false });
+    const res = await POST(req("POST", await cookieFor(user.id)), ctx({ id: project.id }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Bạn chưa nhập API key");
+  });
+
+  it("refuses to re-script while scene images or videos are being made", async () => {
+    const { user, project } = await seedProject();
+    const [scene] = await seedScenes(project.id, 1, { imageStatus: "done", imageKey: "k" });
+    await db.job.create({ data: { userId: user.id, projectId: project.id, type: "scene_video", sceneId: scene.id, status: "running" } });
+    const res = await POST(req("POST", await cookieFor(user.id)), ctx({ id: project.id }));
+    expect(res.status).toBe(409);
+    expect(await db.scene.count({ where: { projectId: project.id } })).toBe(1);
+  });
+
   it("refuses a second script job while one is pending", async () => {
     const { user, project } = await seedProject();
     const cookie = await cookieFor(user.id);

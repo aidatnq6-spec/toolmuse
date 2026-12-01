@@ -44,6 +44,12 @@ function workDir(assPath?: string): string {
   return dir;
 }
 
+/** Post-concat video filters. Speed-up comes first because buildAss already divides subtitle times by speed. */
+export function videoFilterChain(settings: Pick<RenderSettings, "speed">, hasAss: boolean): string {
+  const chain = [settings.speed !== 1 ? `setpts=PTS/${settings.speed}` : null, hasAss ? "ass=subs.ass:fontsdir=fonts" : null].filter(Boolean);
+  return chain.length ? chain.join(",") : "null";
+}
+
 export type MergeInput = {
   clips: string[];
   /** Per-clip voice-over replacing the clip's own audio (TTS mode); null keeps the clip audio. */
@@ -87,8 +93,7 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
   });
   parts.push(`${concatInputs.join("")}concat=n=${clips.length}:v=1:a=1[vc][ac]`);
 
-  const vChain = [assPath ? "ass=subs.ass:fontsdir=fonts" : null, settings.speed !== 1 ? `setpts=PTS/${settings.speed}` : null].filter(Boolean);
-  parts.push(`[vc]${vChain.length ? vChain.join(",") : "null"}[vout]`);
+  parts.push(`[vc]${videoFilterChain(settings, !!assPath)}[vout]`);
 
   const aSpeed = settings.speed !== 1 ? `atempo=${settings.speed}` : "anull";
   if (musicPath) {

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame } from "@/lib/media/ffmpeg";
+import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain } from "@/lib/media/ffmpeg";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
 
 const dir = mkdtempSync(join(tmpdir(), "muse-ff-"));
@@ -43,6 +43,13 @@ describe("mergeScenes", () => {
     expect(info.duration).toBeGreaterThan(3.0);
     expect(info.duration).toBeLessThan(3.4);
   }, 120_000);
+});
+
+describe("videoFilterChain", () => {
+  it("speeds up the timeline before burning subtitles (ASS times are already divided by speed)", () => {
+    expect(videoFilterChain({ ...settings, speed: 1.25 }, true)).toBe("setpts=PTS/1.25,ass=subs.ass:fontsdir=fonts");
+    expect(videoFilterChain(settings, false)).toBe("null");
+  });
 });
 
 describe("Vietnamese subtitle glyphs", () => {

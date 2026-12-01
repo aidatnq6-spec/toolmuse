@@ -1,12 +1,25 @@
 import "dotenv/config";
-import { getBoss, JOB_TYPES, queueName, send, type QueueMessage } from "@/lib/jobs/queue";
+import { getBoss, JOB_TYPES, queueName, send, stopQueue, type QueueMessage } from "@/lib/jobs/queue";
 import { runJob } from "@/worker/runner";
+import { recoverInterruptedJobs } from "@/worker/recovery";
 import { cleanupOldMedia } from "@/worker/handlers/cleanup";
 import "@/worker/registry";
 
 const DEFER_SECONDS = 15;
+const MIN = 60_000;
+/** Longer than the 15-minute Veo timeout plus download/upload. */
+const RUNNING_STALE_MS = 25 * MIN;
+/** A queued job whose pg-boss message was lost (deferred video jobs can legitimately wait a while). */
+const QUEUED_STALE_MS = 3 * 60 * MIN;
 
 async function main() {
+  // Only one worker runs, so at start-up nothing can legitimately be running: fail leftovers from a crash or deploy.
+  await recoverInterruptedJobs({ runningOlderThanMs: 0, queuedOlderThanMs: QUEUED_STALE_MS });
+  const sweeper = setInterval(
+    () => recoverInterruptedJobs({ runningOlderThanMs: RUNNING_STALE_MS, queuedOlderThanMs: QUEUED_STALE_MS }).catch((e) => console.error("[recovery]", e)),
+    5 * MIN,
+  );
+
   const boss = await getBoss();
   for (const type of JOB_TYPES) {
     const concurrency = type === "scene_video" ? 10 : type === "render" ? 2 : 5;
@@ -19,6 +32,20 @@ async function main() {
   await boss.work("muse.cleanup", async () => {
     await cleanupOldMedia(new Date());
   });
+
+  let stopping = false;
+  const shutdown = async (signal: string) => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`[worker] ${signal}: finishing current jobs (max 50 s)…`);
+    clearInterval(sweeper);
+    await stopQueue({ graceful: true, timeoutMs: 50_000 }).catch(() => {});
+    // Jobs still running are failed by the start-up recovery of the next worker.
+    process.exit(0);
+  };
+  process.on("SIGTERM", () => void shutdown("SIGTERM"));
+  process.on("SIGINT", () => void shutdown("SIGINT"));
+
   console.log("[worker] ready");
 }
 

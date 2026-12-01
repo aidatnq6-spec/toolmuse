@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { getOwnedProject, jsonError, notFound, withUser } from "@/lib/http";
+import { getOwnedProject, jsonError, notFound, requireApiKey, withUser } from "@/lib/http";
 import { enqueue } from "@/lib/jobs/queue";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { checkInputs } from "@/lib/project/upload";
@@ -18,10 +18,16 @@ export const POST = (req: Request, { params }: Ctx) =>
     const inputError = checkInputs(assets);
     if (inputError) return jsonError(inputError, 400);
 
-    const pending = await db.job.count({
-      where: { projectId: project.id, type: "script", status: { in: ["queued", "running"] } },
+    const noKey = await requireApiKey(user.id);
+    if (noKey) return noKey;
+
+    const pending = await db.job.findMany({
+      where: { projectId: project.id, status: { in: ["queued", "running"] } },
+      select: { type: true },
     });
-    if (pending > 0) return jsonError("Đang lập kịch bản, vui lòng đợi", 409);
+    if (pending.some((j) => j.type === "script")) return jsonError("Đang lập kịch bản, vui lòng đợi", 409);
+    // Re-scripting deletes scenes; never do it while paid image/video/render work is in flight.
+    if (pending.length) return jsonError("Đang tạo ảnh/video, vui lòng đợi xong rồi lập lại kịch bản", 409);
 
     await db.project.update({ where: { id: project.id }, data: { status: "scripting" } });
     const jobId = await enqueue({ userId: user.id, projectId: project.id, type: "script" });

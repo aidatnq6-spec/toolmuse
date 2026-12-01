@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { getOwnedProject, jsonError, notFound, withUser } from "@/lib/http";
+import { getOwnedProject, jsonError, notFound, withUser, requireApiKey } from "@/lib/http";
 import { enqueue } from "@/lib/jobs/queue";
 import { RenderSettingsSchema } from "@/lib/media/subtitles";
 
@@ -10,6 +10,8 @@ export const POST = (req: Request, { params }: Ctx) =>
   withUser(req, async (user) => {
     const project = await getOwnedProject(user.id, (await params).id);
     if (!project) return notFound();
+    const noKey = await requireApiKey(user.id);
+    if (noKey) return noKey;
 
     const parsed = RenderSettingsSchema.safeParse(await req.json().catch(() => ({})));
     if (!parsed.success) return jsonError("Thiết lập ghép phim không hợp lệ", 400);
