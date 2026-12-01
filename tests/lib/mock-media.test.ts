@@ -12,7 +12,7 @@ const square = () => sharp({ create: { width: 500, height: 500, channels: 3, bac
 
 describe("MEDIA_MODE", () => {
   const base = Object.fromEntries(
-    ["DATABASE_URL", "MUSE_MASTER_KEY", "SESSION_SECRET", "S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "GEMINI_TEXT_MODEL", "GEMINI_IMAGE_MODEL", "VEO_MODEL", "GEMINI_TTS_MODEL", "AUDIO_MODE", "SCENE_SECONDS"].map((k) => [k, process.env[k]]),
+    ["DATABASE_URL", "MUSE_MASTER_KEY", "SESSION_SECRET", "S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "GEMINI_TEXT_MODEL", "GEMINI_IMAGE_MODEL", "VIDEO_MODEL", "GEMINI_TTS_MODEL", "AUDIO_MODE", "SCENE_SECONDS"].map((k) => [k, process.env[k]]),
   );
   it("defaults to google and accepts mock", () => {
     expect(parseEnv(base).MEDIA_MODE).toBe("google");

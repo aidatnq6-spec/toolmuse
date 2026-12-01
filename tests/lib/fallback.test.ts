@@ -38,6 +38,14 @@ describe("withModelFallback", () => {
     expect(await withModelFallback(["a", "b"], fn)).toBe("b");
   });
 
+  it("does not fall back when the account has no prepaid credit (402)", async () => {
+    const fn = vi.fn(async () => {
+      throw err(402);
+    });
+    await expect(withModelFallback(["a", "b"], fn)).rejects.toMatchObject({ status: 402 });
+    expect(fn).toHaveBeenCalledTimes(1);
+  });
+
   it("does not fall back on a bad request", async () => {
     const fn = vi.fn(async () => {
       throw err(400);

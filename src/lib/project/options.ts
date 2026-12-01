@@ -37,5 +37,5 @@ export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
 
 export function estimateGoogleCost(config: ProjectConfig): { seconds: number; note: string } {
   const seconds = config.sceneCount * env.SCENE_SECONDS;
-  return { seconds, note: `${config.sceneCount} cảnh × ${env.SCENE_SECONDS} giây = ${seconds} giây video Veo (tính phí theo giây trên tài khoản Google của bạn)` };
+  return { seconds, note: `${config.sceneCount} cảnh × ${env.SCENE_SECONDS} giây = ${seconds} giây video Gemini Omni (tính phí theo giây trên tài khoản Google của bạn)` };
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import type { GoogleGenAI } from "@google/genai";
-import { generateSceneVideo } from "@/lib/google/video";
+import { generateSceneVideo, filesDownloadUrl } from "@/lib/google/video";
 import { buildVideoPrompt } from "@/lib/project/prompts";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { validConfig } from "../helpers/fixtures";
@@ -9,25 +9,21 @@ const config = ProjectConfigSchema.parse(validConfig);
 const scene = { description: "Cô gái cầm con dê", camera: "trung cảnh", action: "giơ sản phẩm", dialogue: "Mấy bạn ơi xem nè" };
 const image = Buffer.from([1, 2, 3]);
 const mp4 = Buffer.from("fake-mp4-bytes");
-const fast = { pollMs: 5, timeoutMs: 1000 };
+const fast = { pollMs: 5, timeoutMs: 200 };
 
-function fakeAi(polls: unknown[]) {
-  const generateVideos = vi.fn().mockResolvedValue({ name: "op/1", done: false });
-  const getVideosOperation = vi.fn();
-  for (const p of polls) {
-    if (p instanceof Error) getVideosOperation.mockRejectedValueOnce(p);
-    else getVideosOperation.mockResolvedValueOnce(p);
-  }
-  getVideosOperation.mockResolvedValue({ name: "op/1", done: false });
-  return { ai: { models: { generateVideos }, operations: { getVideosOperation } } as unknown as GoogleGenAI, generateVideos, getVideosOperation };
+function fakeAi(result: unknown | Error, fileStates: string[] = []) {
+  const create = vi.fn(async () => {
+    if (result instanceof Error) throw result;
+    return result;
+  });
+  const get = vi.fn();
+  for (const state of fileStates) get.mockResolvedValueOnce({ state });
+  get.mockResolvedValue({ state: "PROCESSING" });
+  return { ai: { interactions: { create }, files: { get } } as unknown as GoogleGenAI, create, get };
 }
 
-const doneWith = (response: unknown) => ({ name: "op/1", done: true, response });
-const pending = { name: "op/1", done: false };
-const fetchBytes = vi.fn(async () => mp4);
-
 describe("buildVideoPrompt", () => {
-  it("includes the dialogue and the voice when Veo speaks", () => {
+  it("includes the dialogue and the voice when the model speaks", () => {
     const p = buildVideoPrompt(scene, config, "veo");
     expect(p).toContain("Mấy bạn ơi xem nè");
     expect(p).toContain("giọng nữ giọng miền Nam (Sài Gòn)");
@@ -39,55 +35,58 @@ describe("buildVideoPrompt", () => {
   });
 });
 
-describe("generateSceneVideo", () => {
-  it("returns the video once the operation finishes on the 3rd poll", async () => {
-    const { ai, generateVideos, getVideosOperation } = fakeAi([pending, pending, doneWith({ generatedVideos: [{ video: { videoBytes: mp4.toString("base64") } }] })]);
+describe("generateSceneVideo (Gemini Omni, Interactions API)", () => {
+  it("sends image + prompt as a 9:16 8-second 720p video request and returns inline bytes", async () => {
+    const { ai, create } = fakeAi({ id: "v1", status: "completed", output_video: { data: mp4.toString("base64"), mime_type: "video/mp4" } });
     const out = await generateSceneVideo(ai, "key", image, scene, config, fast);
     expect(out.equals(mp4)).toBe(true);
-    expect(getVideosOperation).toHaveBeenCalledTimes(3);
-    const call = generateVideos.mock.calls[0][0];
-    expect(call.image.imageBytes).toBe(image.toString("base64"));
-    expect(call.config.aspectRatio).toBe("9:16");
+    const [params, options] = create.mock.calls[0] as unknown as [Record<string, any>, Record<string, any>];
+    expect(params.model).toBe("test-video");
+    expect(params.input[0]).toEqual({ type: "image", data: image.toString("base64"), mime_type: "image/png" });
+    expect(params.input[1].type).toBe("text");
+    expect(params.input[1].text).toContain("Mấy bạn ơi xem nè");
+    expect(params.response_format).toEqual({ type: "video", aspect_ratio: "9:16", duration: "8s", resolution: "720p" });
+    expect(options.timeout_ms).toBe(200);
   });
 
-  it("downloads from the uri with the user's key when bytes are not inline", async () => {
-    const { ai } = fakeAi([doneWith({ generatedVideos: [{ video: { uri: "https://g/v.mp4" } }] })]);
+  it("downloads a URI-delivered video with the user's key once the file is ACTIVE", async () => {
+    const fetchBytes = vi.fn(async () => mp4);
+    const { ai, get } = fakeAi(
+      { id: "v1", status: "completed", output_video: { uri: "https://generativelanguage.googleapis.com/v1beta/files/abc123", mime_type: "video/mp4" } },
+      ["PROCESSING", "ACTIVE"],
+    );
     const out = await generateSceneVideo(ai, "the-key", image, scene, config, { ...fast, fetchBytes });
     expect(out.equals(mp4)).toBe(true);
-    expect(fetchBytes).toHaveBeenCalledWith("https://g/v.mp4", "the-key");
+    expect(get).toHaveBeenCalledWith({ name: "files/abc123" });
+    expect(fetchBytes).toHaveBeenCalledWith(filesDownloadUrl("abc123"), "the-key");
+    expect(filesDownloadUrl("abc123")).toBe("https://generativelanguage.googleapis.com/v1beta/files/abc123:download?alt=media");
   });
 
-  it("gives up with a clear message when the operation never finishes", async () => {
-    const { ai } = fakeAi([]);
+  it("gives up with a clear message when a URI file never becomes ACTIVE", async () => {
+    const { ai } = fakeAi({ id: "v1", status: "completed", output_video: { uri: "https://x/v1beta/files/zz9" } });
     await expect(generateSceneVideo(ai, "k", image, scene, config, { pollMs: 5, timeoutMs: 60 })).rejects.toMatchObject({
       userMessage: "Tạo video quá lâu, vui lòng thử lại",
     });
   });
 
-  it("fails (does not hang) after 3 consecutive poll errors", async () => {
-    const net = () => new Error("fetch failed");
-    const { ai } = fakeAi([net(), net(), net()]);
-    await expect(generateSceneVideo(ai, "k", image, scene, config, fast)).rejects.toMatchObject({
-      userMessage: "Không kết nối được Google, vui lòng thử lại",
-    });
-  });
-
-  it("survives 2 poll errors then succeeds", async () => {
-    const { ai } = fakeAi([new Error("x"), new Error("y"), doneWith({ generatedVideos: [{ video: { videoBytes: mp4.toString("base64") } }] })]);
-    expect((await generateSceneVideo(ai, "k", image, scene, config, fast)).equals(mp4)).toBe(true);
-  });
-
-  it("reports filtered videos as a content refusal", async () => {
-    const { ai } = fakeAi([doneWith({ generatedVideos: [], raiMediaFilteredCount: 1 })]);
+  it("reports a safety refusal as a content refusal", async () => {
+    const { ai } = fakeAi({ id: "v1", status: "failed", errors: [{ code: "SAFETY", message: "Blocked by safety filters" }] });
     await expect(generateSceneVideo(ai, "k", image, scene, config, fast)).rejects.toMatchObject({
       userMessage: "Google từ chối nội dung cảnh này, hãy sửa mô tả",
     });
   });
 
-  it("reports an operation error as a failed video", async () => {
-    const { ai } = fakeAi([{ name: "op/1", done: true, error: { code: 13, message: "internal" } }]);
+  it("reports any other result without video as a failed video", async () => {
+    const { ai } = fakeAi({ id: "v1", status: "failed", errors: [{ code: "INTERNAL", message: "internal error" }] });
     await expect(generateSceneVideo(ai, "k", image, scene, config, fast)).rejects.toMatchObject({
       userMessage: "Không tạo được video, vui lòng thử lại",
+    });
+  });
+
+  it("maps a 402 (prepaid credits used up) to a clear billing message", async () => {
+    const { ai } = fakeAi(Object.assign(new Error("Your prepayment credits are depleted"), { status: 402 }));
+    await expect(generateSceneVideo(ai, "k", image, scene, config, fast)).rejects.toMatchObject({
+      userMessage: "Tài khoản Google hết tiền trả trước, hãy nạp thêm trong AI Studio",
     });
   });
 });

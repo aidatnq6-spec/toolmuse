@@ -38,10 +38,10 @@ S3_SECRET_ACCESS_KEY=<từ token R2>
 
 GEMINI_TEXT_MODEL=...
 GEMINI_IMAGE_MODEL=...
-VEO_MODEL=...
+VIDEO_MODEL=gemini-omni-1.2-flash   # Gemini Omni (Veo đã bị Google tắt trên Gemini API từ 22/10/2026)
 GEMINI_TTS_MODEL=...
-AUDIO_MODE=veo        # hoặc tts, theo kết quả thử nghiệm
-SCENE_SECONDS=8       # theo giới hạn mô hình Veo đang dùng
+AUDIO_MODE=veo        # veo = tiếng nói do mô hình video tự tạo; tts = lồng giọng riêng
+SCENE_SECONDS=8       # 3–15 giây (giới hạn của Gemini Omni)
 ```
 
 Chạy:

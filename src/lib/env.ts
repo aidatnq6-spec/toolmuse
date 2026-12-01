@@ -15,10 +15,12 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   GEMINI_TEXT_MODEL: z.string().min(1),
   GEMINI_IMAGE_MODEL: z.string().min(1),
-  VEO_MODEL: z.string().min(1),
+  /** Gemini Omni video model(s), comma-separated fallbacks. Veo was shut down on the Gemini API on 2026-10-22. */
+  VIDEO_MODEL: z.string().min(1),
   GEMINI_TTS_MODEL: z.string().min(1),
   AUDIO_MODE: z.enum(["veo", "tts"]),
-  SCENE_SECONDS: z.coerce.number().int().positive(),
+  /** Gemini Omni clips are 3–15 s. */
+  SCENE_SECONDS: z.coerce.number().int().min(3).max(15),
   /** "mock": scene images/videos are made locally from the uploaded photos (no Google image/video cost). */
   MEDIA_MODE: z.enum(["google", "mock"]).default("google"),
 });

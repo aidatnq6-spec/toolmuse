@@ -4,11 +4,11 @@ export const parseModelList = (value: string): string[] =>
 
 /**
  * Anything another model might succeed at (overload, rate limit, unknown model, timeout, network) is worth a retry
- * on the next model. A bad request or a bad key (400/401/403) would fail the same way everywhere.
+ * on the next model. A bad request, bad key or empty prepaid balance (400/401/402/403) fails the same way everywhere.
  */
 function shouldFallBack(err: unknown): boolean {
   const status = (err as { status?: number })?.status;
-  return !(status === 400 || status === 401 || status === 403);
+  return !(status === 400 || status === 401 || status === 402 || status === 403);
 }
 
 /** Runs `fn` with each model in turn until one succeeds; errors that a different model won't fix are thrown at once. */

@@ -12,7 +12,7 @@ const valid = {
   S3_SECRET_ACCESS_KEY: "b",
   GEMINI_TEXT_MODEL: "t",
   GEMINI_IMAGE_MODEL: "i",
-  VEO_MODEL: "v",
+  VIDEO_MODEL: "v",
   GEMINI_TTS_MODEL: "s",
   AUDIO_MODE: "tts",
   SCENE_SECONDS: "8",
@@ -32,5 +32,12 @@ describe("parseEnv", () => {
   });
   it("throws on unknown AUDIO_MODE", () => {
     expect(() => parseEnv({ ...valid, AUDIO_MODE: "x" })).toThrow(/AUDIO_MODE/);
+  });
+});
+
+describe("SCENE_SECONDS", () => {
+  it("must fit Gemini Omni's 3–15 second clips", () => {
+    expect(() => parseEnv({ ...valid, SCENE_SECONDS: "20" })).toThrow(/SCENE_SECONDS/);
+    expect(() => parseEnv({ ...valid, SCENE_SECONDS: "2" })).toThrow(/SCENE_SECONDS/);
   });
 });
