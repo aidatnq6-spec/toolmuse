@@ -1,0 +1,40 @@
+import { env } from "@/lib/env";
+import type { ProjectConfig, Template } from "@/lib/project/options";
+
+export const FIXED_CONSTRAINT = "Giữ nguyên nhân vật, bối cảnh, sản phẩm. Không tự ý thay đổi. Không làm biến dạng.";
+
+export const ACCENTS = {
+  bac: "giọng miền Bắc (Hà Nội)",
+  nam: "giọng miền Nam (Sài Gòn)",
+  tay: "giọng miền Tây Nam Bộ",
+} as const;
+
+export const voiceLabel = (c: Pick<ProjectConfig, "voice" | "region">) =>
+  `${c.voice === "nu" ? "giọng nữ" : "giọng nam"} ${ACCENTS[c.region]}`;
+
+/** Rough Vietnamese speaking budget: ~3.5 syllables/second at normal speed, 85% fill. */
+export const maxSyllables = (rate: number) => Math.round(env.SCENE_SECONDS * 3.5 * rate * 0.85);
+
+export function buildScriptPrompt(c: ProjectConfig, t: Template): string {
+  const face = c.faceMode === "lo_mat" ? "Nhân vật lộ mặt, nói trực tiếp vào camera." : "Góc nhìn POV thứ nhất, chỉ thấy tay nhân vật, không lộ mặt.";
+  const dialogue = !c.dialogue
+    ? "Video không có lời thoại: để trống trường dialogue ở mọi cảnh."
+    : c.speechMode === "nguyen_van"
+      ? `Chia nguyên văn lời thoại dưới đây vào các cảnh, không sửa, không thêm, không bớt chữ nào:\n"""\n${c.verbatimScript}\n"""`
+      : `Tự viết lời thoại tiếng Việt tự nhiên, đời thường, ${voiceLabel(c)}, dùng từ ngữ địa phương phù hợp. Mỗi cảnh tối đa ${maxSyllables(c.speechRate)} âm tiết.`;
+
+  return [
+    "Bạn là biên kịch video ngắn bán hàng trên TikTok tại Việt Nam.",
+    `Viết kịch bản gồm đúng ${c.sceneCount} cảnh, mỗi cảnh dài ${env.SCENE_SECONDS} giây, video dọc 9:16.`,
+    `Kiểu video: ${t.name}. ${t.scriptGuidance}`,
+    `Sản phẩm: ${c.productName}.`,
+    c.idea ? `Ý tưởng của người bán: ${c.idea}` : "",
+    face,
+    `Phong cách hình ảnh: ${c.visualStyle}. Biểu cảm, thần thái: ${c.mood}.`,
+    `Ảnh đính kèm: ảnh nhân vật (nếu có) rồi ảnh sản phẩm. ${FIXED_CONSTRAINT}`,
+    dialogue,
+    "Mỗi cảnh gồm: description (mô tả hình ảnh chi tiết để tạo ảnh), camera (góc máy), action (hành động trong cảnh), dialogue (lời thoại tiếng Việt). Chỉ trả về JSON.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
