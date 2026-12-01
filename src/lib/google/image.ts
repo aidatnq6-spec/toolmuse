@@ -3,6 +3,7 @@ import { env } from "@/lib/env";
 import type { ProjectConfig } from "@/lib/project/options";
 import { buildImagePrompt } from "@/lib/project/prompts";
 import { MSG, UserError, mapGoogleError } from "@/lib/google/errors";
+import { parseModelList, withModelFallback } from "@/lib/google/fallback";
 import type { ScriptScene } from "@/lib/google/script";
 
 const BLOCK_REASONS = new Set(["SAFETY", "IMAGE_SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "IMAGE_PROHIBITED_CONTENT", "IMAGE_RECITATION"]);
@@ -18,8 +19,8 @@ export async function generateSceneImage(
 ): Promise<Buffer> {
   let res;
   try {
-    res = await ai.models.generateContent({
-      model: env.GEMINI_IMAGE_MODEL,
+    res = await withModelFallback(parseModelList(env.GEMINI_IMAGE_MODEL), (model) => ai.models.generateContent({
+      model,
       contents: [
         {
           role: "user",
@@ -30,7 +31,7 @@ export async function generateSceneImage(
         },
       ],
       config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "9:16" } },
-    });
+    }));
   } catch (err) {
     throw mapGoogleError(err);
   }

@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import type { ProjectConfig, Template } from "@/lib/project/options";
 import { buildScriptPrompt } from "@/lib/project/prompts";
 import { MSG, UserError, mapGoogleError } from "@/lib/google/errors";
+import { parseModelList, withModelFallback } from "@/lib/google/fallback";
 
 export type ScriptScene = { description: string; camera: string; action: string; dialogue: string };
 export type RefImage = { mime: string; data: Buffer };
@@ -34,8 +35,8 @@ const responseSchema = {
 export async function generateScript(ai: GoogleGenAI, config: ProjectConfig, template: Template, refs: RefImage[]): Promise<ScriptScene[]> {
   let res;
   try {
-    res = await ai.models.generateContent({
-      model: env.GEMINI_TEXT_MODEL,
+    res = await withModelFallback(parseModelList(env.GEMINI_TEXT_MODEL), (model) => ai.models.generateContent({
+      model,
       contents: [
         {
           role: "user",
@@ -46,7 +47,7 @@ export async function generateScript(ai: GoogleGenAI, config: ProjectConfig, tem
         },
       ],
       config: { responseMimeType: "application/json", responseSchema },
-    });
+    }));
   } catch (err) {
     throw mapGoogleError(err);
   }

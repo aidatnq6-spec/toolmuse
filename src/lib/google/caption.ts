@@ -4,6 +4,7 @@ import { env } from "@/lib/env";
 import { db } from "@/lib/db";
 import { ProjectConfigSchema, type ProjectConfig } from "@/lib/project/options";
 import { UserError, mapGoogleError } from "@/lib/google/errors";
+import { parseModelList, withModelFallback } from "@/lib/google/fallback";
 import type { ScriptScene } from "@/lib/google/script";
 
 export const CAPTION_FAILED = "Không tạo được caption, vui lòng thử lại";
@@ -50,8 +51,8 @@ export async function generateCaption(
 
   let res;
   try {
-    res = await ai.models.generateContent({
-      model: env.GEMINI_TEXT_MODEL,
+    res = await withModelFallback(parseModelList(env.GEMINI_TEXT_MODEL), (model) => ai.models.generateContent({
+      model,
       contents: prompt,
       config: {
         responseMimeType: "application/json",
@@ -61,7 +62,7 @@ export async function generateCaption(
           required: ["caption", "hashtags"],
         },
       },
-    });
+    }));
   } catch (err) {
     throw mapGoogleError(err);
   }
