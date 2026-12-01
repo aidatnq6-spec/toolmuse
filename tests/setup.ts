@@ -2,7 +2,7 @@
 process.env.DATABASE_URL ??= "postgresql://muse@localhost:5433/muse_test";
 process.env.MUSE_MASTER_KEY ??= Buffer.alloc(32, 7).toString("base64");
 process.env.SESSION_SECRET ??= "test-session-secret-at-least-32-chars!!";
-process.env.S3_ENDPOINT ??= "http://localhost:9000";
+process.env.S3_ENDPOINT ??= "http://localhost:9100";
 process.env.S3_REGION ??= "auto";
 process.env.S3_BUCKET ??= "muse";
 process.env.S3_ACCESS_KEY_ID ??= "S3RVER";
