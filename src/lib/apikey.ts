@@ -25,6 +25,7 @@ export class KeyError extends Error {
     this.userMessage = MESSAGES[reason];
   }
   /** Build from a Google SDK error. The original message is dropped because Google may echo the key. */
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
   static fromGoogle(err: unknown, _apiKey: string): KeyError {
     return new KeyError(keyReason(err));
   }

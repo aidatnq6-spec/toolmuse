@@ -26,12 +26,13 @@ export function AuthForm({ mode }: { mode: "dang-nhap" | "dang-ky" }) {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 p-6">
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <p className="text-3xl font-bold text-accent">Muse</p>
+      <h1 className="text-xl font-semibold">{title}</h1>
       <form onSubmit={onSubmit} className="flex flex-col gap-3">
-        <input name="email" type="email" required placeholder="Email" className="rounded-md border px-3 py-2" />
-        <input name="password" type="password" required minLength={8} placeholder="Mật khẩu (ít nhất 8 ký tự)" className="rounded-md border px-3 py-2" />
+        <input name="email" type="email" required placeholder="Email" className="rounded-lg border border-border bg-card px-3 py-2" />
+        <input name="password" type="password" required minLength={8} placeholder="Mật khẩu (ít nhất 8 ký tự)" className="rounded-lg border border-border bg-card px-3 py-2" />
         {error && <p className="text-sm text-red-600">{error}</p>}
-        <button disabled={busy} className="rounded-md bg-black px-3 py-2 font-medium text-white disabled:opacity-50 dark:bg-white dark:text-black">
+        <button disabled={busy} className="rounded-md bg-accent px-3 py-2 font-medium text-accent-fg disabled:opacity-50">
           {busy ? "Đang xử lý…" : mode === "dang-nhap" ? "Đăng nhập" : "Đăng ký"}
         </button>
       </form>

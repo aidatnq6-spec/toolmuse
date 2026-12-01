@@ -28,9 +28,9 @@ export function ApiKeyForm({ initialLast4 }: { initialLast4: string | null }) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-3">
       <p className="text-sm">Key hiện tại: {last4 ? <code>••••{last4}</code> : "chưa có"}</p>
-      <input name="apiKey" type="password" required autoComplete="off" placeholder="Dán API key mới" className="rounded-md border px-3 py-2" />
+      <input name="apiKey" type="password" required autoComplete="off" placeholder="Dán API key mới" className="rounded-lg border border-border bg-card px-3 py-2" />
       {msg && <p className={`text-sm ${msg.ok ? "text-green-700" : "text-red-600"}`}>{msg.text}</p>}
-      <button disabled={busy} className="self-start rounded-md bg-black px-4 py-2 font-medium text-white disabled:opacity-50 dark:bg-white dark:text-black">
+      <button disabled={busy} className="self-start rounded-md bg-accent px-4 py-2 font-medium text-accent-fg disabled:opacity-50">
         {busy ? "Đang kiểm tra key…" : "Lưu key"}
       </button>
     </form>

@@ -1,0 +1,95 @@
+import { db } from "@/lib/db";
+import { signedUrl } from "@/lib/storage";
+import { ProjectConfigSchema, estimateGoogleCost, type ProjectConfig } from "@/lib/project/options";
+
+export type StepStatus = "idle" | "queued" | "running" | "done" | "failed";
+
+export type SceneDTO = {
+  id: string;
+  index: number;
+  description: string;
+  camera: string;
+  action: string;
+  dialogue: string;
+  imageStatus: StepStatus;
+  imageUrl?: string;
+  videoStatus: StepStatus;
+  videoUrl?: string;
+  error?: string;
+};
+
+export type RenderDTO = {
+  id: string;
+  status: StepStatus;
+  videoUrl?: string;
+  downloadUrl?: string;
+  caption: string | null;
+  hashtags: string[];
+  error?: string;
+  createdAt: string;
+};
+
+export type ProjectStatusDTO = {
+  project: { id: string; title: string; status: string; config: Partial<ProjectConfig>; configValid: boolean };
+  assets: { id: string; kind: "character" | "product" | "music"; order: number; url: string }[];
+  scenes: SceneDTO[];
+  renders: RenderDTO[];
+  scriptJob: { status: StepStatus; error?: string } | null;
+  costEstimate: { seconds: number; note: string } | null;
+};
+
+const url = (key: string | null | undefined, name?: string) => (key ? signedUrl(key, 3600, name) : Promise.resolve(undefined));
+
+const slug = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video";
+
+/** Everything the wizard needs, with short-lived signed URLs. Null if the project is not the user's. */
+export async function getProjectStatus(userId: string, projectId: string): Promise<ProjectStatusDTO | null> {
+  const project = await db.project.findFirst({
+    where: { id: projectId, userId },
+    include: {
+      assets: { orderBy: [{ kind: "asc" }, { order: "asc" }] },
+      scenes: { orderBy: { index: "asc" } },
+      renders: { orderBy: { createdAt: "desc" }, take: 5 },
+      jobs: { where: { type: "script" }, orderBy: { createdAt: "desc" }, take: 1 },
+    },
+  });
+  if (!project) return null;
+  const parsed = ProjectConfigSchema.safeParse(project.config);
+  const config = (project.config ?? {}) as Partial<ProjectConfig>;
+
+  return {
+    project: { id: project.id, title: project.title, status: project.status, config, configValid: parsed.success },
+    assets: await Promise.all(
+      project.assets.map(async (a) => ({ id: a.id, kind: a.kind, order: a.order, url: (await url(a.storageKey))! })),
+    ),
+    scenes: await Promise.all(
+      project.scenes.map(async (s) => ({
+        id: s.id,
+        index: s.index,
+        description: s.description,
+        camera: s.camera,
+        action: s.action,
+        dialogue: s.dialogue,
+        imageStatus: s.imageStatus,
+        imageUrl: s.imageStatus === "done" ? await url(s.imageKey) : undefined,
+        videoStatus: s.videoStatus,
+        videoUrl: s.videoStatus === "done" ? await url(s.videoKey) : undefined,
+        error: s.error ?? undefined,
+      })),
+    ),
+    renders: await Promise.all(
+      project.renders.map(async (r) => ({
+        id: r.id,
+        status: r.status,
+        videoUrl: r.status === "done" ? await url(r.outputKey) : undefined,
+        downloadUrl: r.status === "done" ? await url(r.outputKey, `${slug(project.title)}.mp4`) : undefined,
+        caption: r.caption,
+        hashtags: r.hashtags,
+        error: r.error ?? undefined,
+        createdAt: r.createdAt.toISOString(),
+      })),
+    ),
+    scriptJob: project.jobs[0] ? { status: project.jobs[0].status, error: project.jobs[0].error ?? undefined } : null,
+    costEstimate: parsed.success ? estimateGoogleCost(parsed.data) : null,
+  };
+}
