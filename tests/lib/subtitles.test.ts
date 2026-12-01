@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildAss, splitLines, assTime, RenderSettingsSchema } from "@/lib/media/subtitles";
 
-const settings = RenderSettingsSchema.parse({ subtitles: true, fontSize: "vua", position: "duoi", musicVolume: 0.15, speed: 1 });
+const settings = RenderSettingsSchema.parse({ subtitles: true, fontSize: "vua", position: "duoi", musicVolume: 0.15, speed: 1, subtitleStyle: "co_dien" });
 const dialogueEvents = (ass: string) => ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
 
 describe("assTime", () => {
@@ -50,5 +50,42 @@ describe("buildAss", () => {
   it("escapes ASS override braces in user text", () => {
     const ass = buildAss([{ dialogue: "Giá {sốc} luôn", durationSec: 5 }], settings);
     expect(dialogueEvents(ass)[0]).not.toContain("{sốc}");
+  });
+});
+
+describe("buildAss v2 styles and positions", () => {
+  const s = (over: Record<string, unknown>) => RenderSettingsSchema.parse({ ...over });
+  const style = (ass: string) => ass.split("\n").find((l) => l.startsWith("Style: Default"))!.split(",");
+
+  it("TikTok style upper-cases text, is bold and makes every second line yellow", () => {
+    const ass = buildAss([{ dialogue: "Xinh lắm luôn á nha. Mua liền đi mấy bạn!", durationSec: 6 }], s({ subtitleStyle: "tiktok" }));
+    const ev = dialogueEvents(ass);
+    expect(ev[0]).toContain("XINH LẮM LUÔN Á NHA.");
+    expect(ev[1]).toContain(String.raw`{\c&H00D7FF&}MUA LIỀN ĐI MẤY BẠN!`);
+    expect(style(ass)[7]).toBe("-1");
+  });
+
+  it("Cổ điển keeps case and is not bold; Nền đen draws an opaque box", () => {
+    const classic = buildAss([{ dialogue: "Chào cả nhà", durationSec: 3 }], s({ subtitleStyle: "co_dien" }));
+    expect(dialogueEvents(classic)[0]).toContain("Chào cả nhà");
+    expect(style(classic)[7]).toBe("0");
+    expect(style(buildAss([{ dialogue: "x", durationSec: 1 }], s({ subtitleStyle: "nen_den" })))[15]).toBe("3");
+  });
+
+  it("maps Trên/Giữa/Dưới to ASS alignment 8/5/2", () => {
+    expect(style(buildAss([], s({ position: "tren" })))[18]).toBe("8");
+    expect(style(buildAss([], s({ position: "giua" })))[18]).toBe("5");
+    expect(style(buildAss([], s({ position: "duoi" })))[18]).toBe("2");
+  });
+
+  it("uses a landscape canvas for 16:9", () => {
+    const ass = buildAss([], s({}), "16:9");
+    expect(ass).toContain("PlayResX: 1920");
+    expect(ass).toContain("PlayResY: 1080");
+  });
+
+  it("accepts the new settings with their defaults", () => {
+    expect(s({})).toMatchObject({ trimSilence: false, subtitleStyle: "tiktok", ctaEnd: false, ctaText: "Bấm giỏ hàng mua ngay" });
+    expect(s({ speed: 1.15 }).speed).toBe(1.15);
   });
 });

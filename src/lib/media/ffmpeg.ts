@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { copyFileSync, cpSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { RenderSettings } from "@/lib/media/subtitles";
+import type { Aspect, RenderSettings } from "@/lib/media/subtitles";
 
 const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe";
@@ -54,53 +54,96 @@ export type MergeInput = {
   clips: string[];
   /** Per-clip voice-over replacing the clip's own audio (TTS mode); null keeps the clip audio. */
   audio?: (string | null)[];
+  /** Per-clip [start, end] in seconds kept after "Tự cắt khoảng lặng"; null keeps the whole clip. */
+  trim?: (SpeechBounds | null)[];
+  /** Per-clip "Tắt tiếng khi ghép". */
+  mute?: boolean[];
   assPath?: string;
   musicPath?: string;
+  logoPath?: string;
+  /** "Cảnh kết kêu gọi mua": 2.5 s card made from this image with the text centred. */
+  cta?: { imagePath: string; text: string };
+  aspect?: Aspect;
   settings: RenderSettings;
   out: string;
+  /** 0–100 while encoding. */
+  onProgress?: (pct: number) => void;
 };
 
+export const CTA_SECONDS = 2.5;
+const SIZE = { "9:16": [1080, 1920], "16:9": [1920, 1080] } as const;
+
+/** Shop logo width: at most 18% of the video width, height keeps the aspect. */
+export const logoFilter = (videoWidth: number) => `scale=${Math.round(videoWidth * 0.18)}:-1`;
+
 export async function mergeScenes(input: MergeInput): Promise<void> {
-  const { clips, audio = [], assPath, musicPath, settings, out } = input;
+  const { clips, audio = [], trim = [], mute = [], assPath, musicPath, logoPath, cta, aspect = "9:16", settings, out, onProgress } = input;
+  const [W, H] = SIZE[aspect];
   const infos = await Promise.all(clips.map(probe));
-  const args: string[] = ["-y"];
+  const args: string[] = ["-y", "-nostats", "-progress", "pipe:1"];
   for (const c of clips) args.push("-i", c);
+  let next = clips.length;
   const voiceIndex = new Map<number, number>();
   audio.forEach((a, i) => {
     if (a) {
-      voiceIndex.set(i, clips.length + voiceIndex.size);
+      voiceIndex.set(i, next++);
       args.push("-i", a);
     }
   });
-  const musicIndex = musicPath ? clips.length + voiceIndex.size : -1;
+  const musicIndex = musicPath ? next++ : -1;
   if (musicPath) args.push("-stream_loop", "-1", "-i", musicPath);
+  const logoIndex = logoPath ? next++ : -1;
+  if (logoPath) args.push("-i", logoPath);
+  const ctaIndex = cta ? next++ : -1;
+  if (cta) args.push("-loop", "1", "-t", String(CTA_SECONDS), "-i", cta.imagePath);
 
   const AFMT = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
+  const silence = (d: string, label: string) => `anullsrc=r=48000:cl=stereo,atrim=duration=${d},aformat=sample_fmts=fltp[${label}]`;
   const parts: string[] = [];
   const concatInputs: string[] = [];
+  let sceneSeconds = 0;
   infos.forEach((info, i) => {
-    const d = info.duration.toFixed(3);
+    const s0 = trim[i]?.start ?? 0;
+    const s1 = trim[i]?.end ?? info.duration;
+    const d = Math.max(0.1, s1 - s0).toFixed(3);
+    sceneSeconds += Number(d);
     parts.push(
-      `[${i}:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,format=yuv420p,trim=duration=${d},setpts=PTS-STARTPTS[v${i}]`,
+      `[${i}:v]trim=start=${s0.toFixed(3)}:end=${s1.toFixed(3)},setpts=PTS-STARTPTS,scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,format=yuv420p[v${i}]`,
     );
-    const src = voiceIndex.has(i) ? `[${voiceIndex.get(i)}:a]` : info.hasAudio ? `[${i}:a]` : null;
-    parts.push(
-      src
-        ? `${src}${AFMT},apad,atrim=duration=${d},asetpts=PTS-STARTPTS[a${i}]`
-        : `anullsrc=r=48000:cl=stereo,atrim=duration=${d},aformat=sample_fmts=fltp[a${i}]`,
-    );
+    if (mute[i]) parts.push(silence(d, `a${i}`));
+    else if (voiceIndex.has(i)) parts.push(`[${voiceIndex.get(i)}:a]${AFMT},apad,atrim=duration=${d},asetpts=PTS-STARTPTS[a${i}]`);
+    else if (info.hasAudio)
+      parts.push(`[${i}:a]atrim=start=${s0.toFixed(3)}:end=${s1.toFixed(3)},asetpts=PTS-STARTPTS,${AFMT},apad,atrim=duration=${d}[a${i}]`);
+    else parts.push(silence(d, `a${i}`));
     concatInputs.push(`[v${i}][a${i}]`);
   });
   parts.push(`${concatInputs.join("")}concat=n=${clips.length}:v=1:a=1[vc][ac]`);
+  parts.push(`[vc]${videoFilterChain(settings, !!assPath)}[vs]`);
+  parts.push(`[ac]${settings.speed !== 1 ? `atempo=${settings.speed}` : "anull"}[as]`);
 
-  parts.push(`[vc]${videoFilterChain(settings, !!assPath)}[vout]`);
-
-  const aSpeed = settings.speed !== 1 ? `atempo=${settings.speed}` : "anull";
+  // The CTA card is appended after the speed-up so it always lasts 2.5 s.
+  let v = "[vs]";
+  let a = "[as]";
+  if (cta) {
+    const fontSize = Math.round(H / (aspect === "9:16" ? 22 : 13));
+    parts.push(
+      `[${ctaIndex}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.4:t=fill,drawtext=fontfile=fonts/BeVietnamPro-Bold.ttf:textfile=cta.txt:fontcolor=white:fontsize=${fontSize}:borderw=5:bordercolor=black:x=(w-text_w)/2:y=(h-text_h)/2,format=yuv420p,trim=duration=${CTA_SECONDS},setpts=PTS-STARTPTS[cv]`,
+    );
+    parts.push(silence(String(CTA_SECONDS), "ca"));
+    parts.push(`[vs][as][cv][ca]concat=n=2:v=1:a=1[vj][aj]`);
+    v = "[vj]";
+    a = "[aj]";
+  }
+  if (logoPath) {
+    parts.push(`[${logoIndex}:v]${logoFilter(W)},format=rgba[lg]`);
+    parts.push(`${v}[lg]overlay=main_w-overlay_w-40:40:format=auto[vl]`);
+    v = "[vl]";
+  }
+  parts.push(`${v}format=yuv420p[vout]`);
   if (musicPath) {
-    parts.push(`[ac]${aSpeed}[voice]`);
     parts.push(`[${musicIndex}:a]${AFMT},volume=${settings.musicVolume}[mus]`);
-    parts.push(`[voice][mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]`);
-  } else parts.push(`[ac]${aSpeed}[aout]`);
+    parts.push(`${a}[mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]`);
+  } else parts.push(`${a}anull[aout]`);
 
   args.push(
     "-filter_complex", parts.join(";"),
@@ -110,12 +153,60 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
     resolve(out),
   );
 
+  const totalSec = sceneSeconds / settings.speed + (cta ? CTA_SECONDS : 0);
   const dir = workDir(assPath);
+  if (cta) writeFileSync(join(dir, "cta.txt"), cta.text, "utf8");
   try {
-    await runFfmpeg(args, dir);
+    await runWithProgress(["-hide_banner", ...args], dir, (sec) => onProgress?.(Math.min(99, Math.round((sec / totalSec) * 100))));
+    onProgress?.(100);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** Runs ffmpeg with "-progress pipe:1" and reports the encoded position in seconds. */
+function runWithProgress(args: string[], cwd: string, onSeconds: (sec: number) => void): Promise<void> {
+  return new Promise((ok, fail) => {
+    const child = spawn(FFMPEG, args, { cwd, windowsHide: true });
+    let stderr = "";
+    let buf = "";
+    child.stdout.on("data", (d) => {
+      buf += d;
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() ?? "";
+      for (const line of lines) {
+        const m = line.match(/^out_time_(?:us|ms)=(\d+)/);
+        if (m) onSeconds(Number(m[1]) / 1_000_000);
+      }
+    });
+    child.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000)));
+    child.on("error", fail);
+    child.on("close", (code) => (code === 0 ? ok() : fail(new Error(`ffmpeg exited ${code}: ${stderr.slice(-2000)}`))));
+  });
+}
+
+export type SpeechBounds = { start: number; end: number };
+
+/**
+ * Where speech starts and ends in a clip (for "Tự cắt khoảng lặng"), using silencedetect at -35 dB / 0.3 s.
+ * A clip with no audio, or with no sound at all, is kept whole.
+ */
+export async function detectSpeechBounds(clip: string): Promise<SpeechBounds> {
+  const info = await probe(clip);
+  const whole = { start: 0, end: info.duration };
+  if (!info.hasAudio) return whole;
+  const log = await runFfmpeg(["-i", clip, "-af", "silencedetect=noise=-35dB:d=0.3", "-f", "null", "-"]);
+  const starts = [...log.matchAll(/silence_start: ([\d.]+)/g)].map((m) => Number(m[1]));
+  const ends = [...log.matchAll(/silence_end: ([\d.]+)/g)].map((m) => Number(m[1]));
+  const PAD = 0.05;
+  let start = 0;
+  let end = info.duration;
+  if (starts.length && starts[0] < 0.05) start = Math.max(0, (ends[0] ?? info.duration) - PAD);
+  const lastStart = starts[starts.length - 1];
+  const lastEnd = ends.length === starts.length ? ends[ends.length - 1] : undefined;
+  if (lastStart !== undefined && (lastEnd === undefined || lastEnd >= info.duration - 0.05) && lastStart > start)
+    end = Math.min(info.duration, lastStart + PAD);
+  return end - start < 0.3 ? whole : { start, end };
 }
 
 /** Renders the first frame of an ASS file on black; returns ffmpeg's verbose log (font selection, glyph warnings). */

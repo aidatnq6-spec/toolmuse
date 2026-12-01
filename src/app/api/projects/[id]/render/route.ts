@@ -20,6 +20,10 @@ export const POST = (req: Request, { params }: Ctx) =>
       const music = await db.asset.findFirst({ where: { id: settings.musicAssetId, projectId: project.id, kind: "music" } });
       if (!music) return jsonError("Không tìm thấy nhạc nền", 400);
     }
+    if (settings.logoAssetId) {
+      const logo = await db.asset.findFirst({ where: { id: settings.logoAssetId, projectId: project.id, kind: "logo" } });
+      if (!logo) return jsonError("Không tìm thấy logo", 400);
+    }
 
     const scenes = await db.scene.findMany({ where: { projectId: project.id } });
     if (!scenes.length || scenes.some((s) => s.videoStatus !== "done" || !s.videoKey))

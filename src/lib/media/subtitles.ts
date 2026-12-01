@@ -3,11 +3,22 @@ import { z } from "zod";
 export const RenderSettingsSchema = z.object({
   subtitles: z.boolean().default(true),
   fontSize: z.enum(["nho", "vua", "lon"]).default("vua"),
-  position: z.enum(["duoi", "giua"]).default("duoi"),
+  position: z.enum(["tren", "giua", "duoi"]).default("duoi"),
+  /** TikTok: bold UPPERCASE with heavy outline · Cổ điển: regular with thin outline · Nền đen: text on a dark box. */
+  subtitleStyle: z.enum(["tiktok", "co_dien", "nen_den"]).default("tiktok"),
+  /** "Tự cắt khoảng lặng đầu/cuối mỗi cảnh" */
+  trimSilence: z.boolean().default(false),
+  /** "Cảnh kết kêu gọi mua (+2,5 giây)" */
+  ctaEnd: z.boolean().default(false),
+  ctaText: z.string().trim().min(1).max(60).default("Bấm giỏ hàng mua ngay"),
+  logoAssetId: z.string().optional(),
   musicAssetId: z.string().optional(),
   musicVolume: z.number().min(0).max(1).default(0.15),
-  speed: z.union([z.literal(1), z.literal(1.1), z.literal(1.25)]).default(1),
+  /** 1.1 kept so renders saved before 1.15 existed still parse. */
+  speed: z.union([z.literal(1), z.literal(1.1), z.literal(1.15), z.literal(1.25)]).default(1),
 });
+
+export type Aspect = "9:16" | "16:9";
 export type RenderSettings = z.infer<typeof RenderSettingsSchema>;
 
 export const SUBTITLE_FONT = "Be Vietnam Pro";
@@ -43,20 +54,38 @@ export function splitLines(text: string): string[] {
 
 const escapeAss = (s: string) => s.replace(/[{}]/g, (c) => (c === "{" ? "(" : ")")).replace(/\r?\n/g, " ");
 
-export function buildAss(scenes: { dialogue: string; durationSec: number }[], settings: RenderSettings): string {
-  const alignment = settings.position === "duoi" ? 2 : 5;
-  const marginV = settings.position === "duoi" ? 300 : 0;
+const ALIGN = { tren: 8, giua: 5, duoi: 2 } as const;
+const YELLOW = String.raw`{\c&H00D7FF&}`;
+
+/** ASS style line per subtitle style. Fields follow the V4+ Format line below. */
+function styleLine(settings: RenderSettings, aspect: Aspect): string {
+  const portrait = aspect === "9:16";
+  const size = Math.round(FONT_PX[settings.fontSize] * (portrait ? 1 : 0.8));
+  const marginV = settings.position === "giua" ? 0 : settings.position === "tren" ? (portrait ? 220 : 90) : portrait ? 300 : 110;
+  const align = ALIGN[settings.position];
+  const [bold, border, outline, shadow, outlineColour, backColour] =
+    settings.subtitleStyle === "co_dien"
+      ? [0, 1, 3, 1, "&H00000000", "&H64000000"]
+      : settings.subtitleStyle === "nen_den"
+        ? [-1, 3, 14, 0, "&H80000000", "&H80000000"]
+        : [-1, 1, 6, 2, "&H00000000", "&H64000000"];
+  return `Style: Default,${SUBTITLE_FONT},${size},&H00FFFFFF,&H00FFFFFF,${outlineColour},${backColour},${bold},0,0,0,100,100,0,0,${border},${outline},${shadow},${align},80,80,${marginV},1`;
+}
+
+export function buildAss(scenes: { dialogue: string; durationSec: number }[], settings: RenderSettings, aspect: Aspect = "9:16"): string {
+  const [resX, resY] = aspect === "9:16" ? [1080, 1920] : [1920, 1080];
+  const tiktok = settings.subtitleStyle === "tiktok";
   const header = [
     "[Script Info]",
     "ScriptType: v4.00+",
-    "PlayResX: 1080",
-    "PlayResY: 1920",
+    `PlayResX: ${resX}`,
+    `PlayResY: ${resY}`,
     "WrapStyle: 0",
     "ScaledBorderAndShadow: yes",
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: Default,${SUBTITLE_FONT},${FONT_PX[settings.fontSize]},&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,5,1,${alignment},80,80,${marginV},1`,
+    styleLine(settings, aspect),
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -64,13 +93,16 @@ export function buildAss(scenes: { dialogue: string; durationSec: number }[], se
 
   const events: string[] = [];
   let offset = 0;
+  let lineNo = 0;
   for (const scene of scenes) {
     const lines = splitLines(scene.dialogue);
     const total = lines.reduce((n, l) => n + l.length, 0);
     let t = offset;
     for (const line of lines) {
       const len = (scene.durationSec * line.length) / total;
-      events.push(`Dialogue: 0,${assTime(t / settings.speed)},${assTime((t + len) / settings.speed)},Default,,0,0,0,,${escapeAss(line)}`);
+      const text = tiktok ? escapeAss(line).toLocaleUpperCase("vi-VN") : escapeAss(line);
+      const colour = tiktok && lineNo++ % 2 === 1 ? YELLOW : "";
+      events.push(`Dialogue: 0,${assTime(t / settings.speed)},${assTime((t + len) / settings.speed)},Default,,0,0,0,,${colour}${text}`);
       t += len;
     }
     offset += scene.durationSec;

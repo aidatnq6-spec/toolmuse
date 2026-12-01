@@ -93,6 +93,26 @@ describe("handleRender", () => {
     expect(render.caption).toBeNull();
   }, 120_000);
 
+  it("adds the CTA card from the product photo, overlays the logo and reports progress", async () => {
+    const { user, project } = await projectWithVideos(1);
+    const logoKey = projectKey(user.id, project.id, "logo/l.png");
+    const sharp = (await import("sharp")).default;
+    await putObject(logoKey, await sharp({ create: { width: 300, height: 120, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer(), "image/png");
+    const logo = await db.asset.create({ data: { projectId: project.id, kind: "logo", storageKey: logoKey, mime: "image/png", order: 0 } });
+    await db.scene.updateMany({ where: { projectId: project.id }, data: { muteOnMerge: true } });
+    await db.render.create({ data: { projectId: project.id, settings: { ctaEnd: true, logoAssetId: logo.id, trimSilence: true } } });
+    const job = await db.job.create({ data: { userId: user.id, projectId: project.id, type: "render" } });
+    await handleRender(job, { apiKey: "k" });
+
+    const render = await db.render.findFirstOrThrow({ where: { projectId: project.id } });
+    expect(render).toMatchObject({ status: "done", progress: 100 });
+    const out = join(dir, "cta.mp4");
+    (await import("node:fs")).writeFileSync(out, await getObject(render.outputKey!));
+    const info = await probe(out);
+    expect(info.duration).toBeGreaterThan(2 + 2.5 - 0.3);
+    expect(info.duration).toBeLessThan(2 + 2.5 + 0.3);
+  }, 120_000);
+
   it("fails with a clear message when a scene has no video", async () => {
     const { user, project } = await projectWithVideos(2);
     await db.scene.updateMany({ where: { projectId: project.id, index: 1 }, data: { videoStatus: "failed" } });

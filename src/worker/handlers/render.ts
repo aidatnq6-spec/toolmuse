@@ -7,8 +7,9 @@ import { env } from "@/lib/env";
 import { UserError } from "@/lib/google/errors";
 import { captionRender } from "@/lib/google/caption";
 import { googleClient } from "@/lib/google/client";
-import { mergeScenes, probe } from "@/lib/media/ffmpeg";
+import { detectSpeechBounds, mergeScenes, probe, type SpeechBounds } from "@/lib/media/ffmpeg";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
+import { ProjectConfigSchema } from "@/lib/project/options";
 import { getObject, projectKey, putObject } from "@/lib/storage";
 import { registerHandler, type HandlerCtx } from "@/worker/runner";
 
@@ -17,20 +18,30 @@ export const MISSING_VOICE = "Còn cảnh chưa có giọng đọc, hãy tạo l
 
 const userMessageOf = (err: unknown) => (err as { userMessage?: string })?.userMessage ?? "Lỗi không xác định, vui lòng thử lại";
 
-/** After merging: write caption + hashtags. Failure leaves the render done with an empty caption. */
-const afterRender = async (_job: Job, ctx: HandlerCtx, renderId: string) => {
-  await captionRender(googleClient(ctx.apiKey), renderId);
-};
+/** Writes "GHÉP THÀNH VIDEO" progress for the UI, at most once a second (and always the final value). */
+function progressWriter(renderId: string) {
+  let last = 0;
+  return async (progress: number, progressText: string, force = false) => {
+    const now = Date.now();
+    if (!force && now - last < 1000) return;
+    last = now;
+    await db.render.update({ where: { id: renderId }, data: { progress, progressText } }).catch(() => {});
+  };
+}
 
 export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
   const render = await db.render.findFirstOrThrow({
     where: { projectId: job.projectId, status: { in: ["queued", "running"] } },
     orderBy: { createdAt: "desc" },
   });
-  await db.render.update({ where: { id: render.id }, data: { status: "running", error: null } });
+  await db.render.update({ where: { id: render.id }, data: { status: "running", error: null, progress: 0, progressText: "Chuẩn bị…" } });
+  const report = progressWriter(render.id);
   const dir = mkdtempSync(join(tmpdir(), "muse-job-"));
   try {
     const settings = RenderSettingsSchema.parse(render.settings ?? {});
+    const project = await db.project.findUniqueOrThrow({ where: { id: job.projectId } });
+    const config = ProjectConfigSchema.safeParse(project.config);
+    const aspect = config.success ? config.data.aspectRatio : "9:16";
     const scenes = await db.scene.findMany({ where: { projectId: job.projectId }, orderBy: { index: "asc" } });
     if (!scenes.length || scenes.some((s) => s.videoStatus !== "done" || !s.videoKey)) throw new UserError(MISSING_VIDEO);
     const tts = env.AUDIO_MODE === "tts";
@@ -46,34 +57,61 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
       ? await Promise.all(scenes.map((s) => (s.audioKey ? download(s.audioKey, `voice-${s.index}.wav`) : null)))
       : undefined;
 
-    let musicPath: string | undefined;
-    if (settings.musicAssetId) {
-      const music = await db.asset.findFirst({ where: { id: settings.musicAssetId, projectId: job.projectId, kind: "music" } });
-      if (music) musicPath = await download(music.storageKey, "music");
+    // "Phân tích cảnh i/n": silence bounds (if asked) and the kept duration of each scene.
+    const trim: (SpeechBounds | null)[] = [];
+    const durations: number[] = [];
+    for (const [i, clip] of clips.entries()) {
+      await report(Math.round((i / clips.length) * 10), `Phân tích cảnh ${i + 1}/${clips.length}…`, true);
+      const bounds = settings.trimSilence && !scenes[i].muteOnMerge ? await detectSpeechBounds(clip) : null;
+      trim.push(bounds);
+      durations.push(bounds ? bounds.end - bounds.start : (await probe(clip)).duration);
     }
+
+    const assetPath = async (where: { id?: string; kind: "music" | "logo" | "product" }, name: string) => {
+      const asset = await db.asset.findFirst({ where: { projectId: job.projectId, ...where }, orderBy: { order: "asc" } });
+      return asset ? download(asset.storageKey, name) : undefined;
+    };
+    const musicPath = settings.musicAssetId ? await assetPath({ id: settings.musicAssetId, kind: "music" }, "music") : undefined;
+    const logoPath = settings.logoAssetId ? await assetPath({ id: settings.logoAssetId, kind: "logo" }, "logo.png") : undefined;
+    const ctaImage = settings.ctaEnd ? await assetPath({ kind: "product" }, "cta.jpg") : undefined;
 
     let assPath: string | undefined;
     if (settings.subtitles && scenes.some((s) => s.dialogue.trim())) {
-      const durations = await Promise.all(clips.map(async (c) => (await probe(c)).duration));
       assPath = join(dir, "subs.ass");
-      writeFileSync(assPath, buildAss(scenes.map((s, i) => ({ dialogue: s.dialogue, durationSec: durations[i] })), settings), "utf8");
+      const subScenes = scenes.map((s, i) => ({ dialogue: s.muteOnMerge ? "" : s.dialogue, durationSec: durations[i] }));
+      writeFileSync(assPath, buildAss(subScenes, settings, aspect), "utf8");
     }
 
     const out = join(dir, "out.mp4");
-    await mergeScenes({ clips, audio, assPath, musicPath, settings, out });
+    await mergeScenes({
+      clips,
+      audio,
+      trim,
+      mute: scenes.map((s) => s.muteOnMerge),
+      assPath,
+      musicPath,
+      logoPath,
+      cta: ctaImage ? { imagePath: ctaImage, text: settings.ctaText } : undefined,
+      aspect,
+      settings,
+      out,
+      onProgress: (pct) => void report(10 + Math.round(pct * 0.8), `Ghép video… ${pct}%`),
+    });
+    await report(90, "Lưu video…", true);
     const outputKey = projectKey(job.userId, job.projectId, `renders/${render.id}.mp4`);
     await putObject(outputKey, readFileSync(out), "video/mp4");
     await db.render.update({ where: { id: render.id }, data: { outputKey } });
 
     // Caption before "done": the UI stops polling once the render is done.
+    await report(95, "Viết caption…", true);
     try {
-      await afterRender(job, ctx, render.id);
+      await captionRender(googleClient(ctx.apiKey), render.id);
     } catch (err) {
       console.error(`[render] caption failed for ${render.id}:`, (err as Error)?.message);
     }
 
     await db.$transaction([
-      db.render.update({ where: { id: render.id }, data: { status: "done" } }),
+      db.render.update({ where: { id: render.id }, data: { status: "done", progress: 100, progressText: "Xong" } }),
       db.project.update({ where: { id: job.projectId }, data: { status: "done" } }),
     ]);
   } catch (err) {

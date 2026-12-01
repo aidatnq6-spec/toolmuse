@@ -45,6 +45,14 @@ describe("POST /api/projects/[id]/render", () => {
     expect(await db.job.count({ where: { type: "render" } })).toBe(1);
   });
 
+  it("rejects a logo that is not this project's logo", async () => {
+    const { user, project } = await seedProject();
+    await seedScenes(project.id, 1, { imageStatus: "done", videoStatus: "done", videoKey: "v" });
+    const res = await POST(await post(user.id, { logoAssetId: "not-mine" }), ctx({ id: project.id }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Không tìm thấy logo");
+  });
+
   it("rejects a music asset from another project", async () => {
     const { user, project } = await seedProject();
     await seedScenes(project.id, 1, { imageStatus: "done", videoStatus: "done", videoKey: "v" });
