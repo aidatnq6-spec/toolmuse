@@ -12,7 +12,7 @@ async function main() {
   const row = await db.apiKey.findFirstOrThrow({ orderBy: { createdAt: "desc" } });
   const key = decryptSecret(Buffer.from(row.ciphertext));
   const img = await sharp({ create: { width: 720, height: 1280, channels: 3, background: "#f3d9c4" } }).png().toBuffer();
-  const config = ProjectConfigSchema.parse({ templateId: "review", faceMode: "lo_mat", visualStyle: "Vlog thực tế", mood: "Vui tươi năng lượng", idea: "", productName: "Dê nỉ nhung", dialogue: true, region: process.argv[2] ?? "nam", voice: "nu", speechRate: 1, speechMode: "tu_nhien", sceneCount: 1 });
+  const config = ProjectConfigSchema.parse({ templateId: "review", faceMode: "lo_mat", visualStyle: "Vlog thực tế", mood: "Vui tươi, năng lượng", idea: "", productName: "Dê nỉ nhung", dialogue: true, region: process.argv[2] ?? "nam", voice: "nu", speechRate: 1, speechMode: "tu_nhien", sceneCount: 1 });
   const t0 = Date.now();
   try {
     const mp4 = await generateSceneVideo(googleClient(key), key, img, { description: "Cô gái Việt Nam cầm con dê nỉ trắng sừng vàng", camera: "trung cảnh", action: "giơ sản phẩm lên và nói", dialogue: "Mấy bạn ơi, con dê nỉ này xinh lắm luôn á!" }, config);

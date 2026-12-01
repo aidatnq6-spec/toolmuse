@@ -60,7 +60,7 @@ async function main() {
   console.log("✓ uploaded character + product");
 
   await call(`/api/projects/${id}/config`, json("PUT", {
-    templateId: "review", faceMode: "lo_mat", visualStyle: "Vlog thực tế", mood: "Vui tươi năng lượng",
+    templateId: "review", faceMode: "lo_mat", visualStyle: "Vlog thực tế", mood: "Vui tươi, năng lượng",
     idea: "Nhân vật review con dê nỉ trang trí Tết trong phòng khách", productName: "Dê nỉ nhung trang trí Tết sừng vàng",
     dialogue: true, region: "nam", voice: "nu", speechRate: 1.2, speechMode: "tu_nhien", sceneCount: 3,
   }));

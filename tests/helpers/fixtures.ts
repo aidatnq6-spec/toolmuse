@@ -7,7 +7,7 @@ export const validConfig = {
   templateId: "review",
   faceMode: "lo_mat",
   visualStyle: "Vlog thực tế",
-  mood: "Vui tươi năng lượng",
+  mood: "Vui tươi, năng lượng",
   idea: "",
   productName: "Dê nỉ",
   dialogue: true,

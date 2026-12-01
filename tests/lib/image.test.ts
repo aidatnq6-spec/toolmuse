@@ -19,7 +19,7 @@ const imageResponse = { candidates: [{ content: { parts: [{ text: "ok" }, { inli
 describe("buildImagePrompt", () => {
   it("combines scene, style, mood, face mode and the fixed constraint", () => {
     const p = buildImagePrompt(scene, config);
-    for (const part of [scene.description, scene.camera, scene.action, "Vlog thực tế", "Vui tươi năng lượng", FIXED_CONSTRAINT, "9:16"]) {
+    for (const part of [scene.description, scene.camera, scene.action, "Vlog thực tế", "Vui tươi, năng lượng", FIXED_CONSTRAINT, "9:16"]) {
       expect(p).toContain(part);
     }
   });

@@ -5,7 +5,7 @@ import { mapGoogleError } from "@/lib/google/errors";
 import { ProjectConfigSchema, getTemplate } from "@/lib/project/options";
 
 const config = ProjectConfigSchema.parse({
-  templateId: "review", faceMode: "lo_mat", visualStyle: "Vlog thực tế", mood: "Vui tươi năng lượng", idea: "",
+  templateId: "review", faceMode: "lo_mat", visualStyle: "Vlog thực tế", mood: "Vui tươi, năng lượng", idea: "",
   productName: "Dê nỉ", dialogue: true, region: "nam", voice: "nu", speechRate: 1, speechMode: "tu_nhien", sceneCount: 4,
 });
 const template = getTemplate("review")!;

@@ -32,7 +32,7 @@ async function newProject(cookie: string) {
 }
 
 const config = {
-  templateId: "review", faceMode: "lo_mat", visualStyle: "Vlog thực tế", mood: "Vui tươi năng lượng", idea: "",
+  templateId: "review", faceMode: "lo_mat", visualStyle: "Vlog thực tế", mood: "Vui tươi, năng lượng", idea: "",
   productName: "Dê nỉ", dialogue: true, region: "nam", voice: "nu", speechRate: 1, speechMode: "tu_nhien", sceneCount: 4,
 };
 
@@ -52,6 +52,18 @@ describe("projects API", () => {
     expect((await putConfig(jsonReq("PUT", cookie, config), ctx({ id }))).status).toBe(200);
     const bad = await putConfig(jsonReq("PUT", cookie, { ...config, sceneCount: 0 }), ctx({ id }));
     expect(bad.status).toBe(400);
+  });
+
+  it("autosaves a partial draft with ?draft=1 and merges it into the stored config", async () => {
+    const { cookie } = await authedUser();
+    const id = await newProject(cookie);
+    const draftReq = (body: unknown) =>
+      new Request("http://localhost/x?draft=1", { method: "PUT", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) });
+    expect((await putConfig(draftReq({ productName: "A" }), ctx({ id }))).status).toBe(200);
+    expect((await putConfig(draftReq({ sceneCount: 3 }), ctx({ id }))).status).toBe(200);
+    expect((await db.project.findUniqueOrThrow({ where: { id } })).config).toEqual({ productName: "A", sceneCount: 3 });
+    expect((await putConfig(draftReq({ sceneCount: 99 }), ctx({ id }))).status).toBe(400);
+    expect((await putConfig(jsonReq("PUT", cookie, { productName: "A" }), ctx({ id }))).status).toBe(400);
   });
 
   it("stores an image as normalised JPEG", async () => {
