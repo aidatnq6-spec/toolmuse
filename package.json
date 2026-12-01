@@ -9,9 +9,12 @@
     "lint": "eslint",
     "test": "vitest run",
     "worker": "tsx src/worker/index.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "dev:s3": "tsx scripts/dev-s3.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1182.0",
+    "@aws-sdk/s3-request-presigner": "^3.1182.0",
     "@google/genai": "^3.6.1",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "^7.10.1",
@@ -33,6 +36,7 @@
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
     "prisma": "^7.10.1",
+    "s3rver": "^3.7.1",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",
