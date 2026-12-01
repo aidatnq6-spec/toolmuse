@@ -21,7 +21,7 @@ export default async function ProjectsPage() {
         <NewProjectButton />
       </div>
       {!keyLast4 && (
-        <p className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+        <p className="mb-6 rounded-lg border border-accent/40 bg-accent/10 p-3 text-sm text-accent">
           Bạn chưa nhập API key Google. <Link href="/cai-dat" className="font-medium underline">Vào Cài đặt</Link> để nhập trước khi tạo video.
         </p>
       )}

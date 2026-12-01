@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { getOwnedProject, jsonError, notFound, withUser } from "@/lib/http";
-import { ProjectConfigDraftSchema, ProjectConfigSchema } from "@/lib/project/options";
+import { ProjectConfigSchema, pickValidDraft } from "@/lib/project/options";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -15,11 +15,11 @@ export const PUT = (req: Request, { params }: Ctx) =>
     const body = await req.json().catch(() => null);
 
     if (new URL(req.url).searchParams.get("draft") === "1") {
-      const draft = ProjectConfigDraftSchema.safeParse(body);
-      if (!draft.success) return jsonError(draft.error.issues[0]?.message ?? "Cấu hình không hợp lệ", 400);
-      const merged = { ...((project.config ?? {}) as Record<string, unknown>), ...draft.data };
+      const { valid, invalid } = pickValidDraft(body);
+      if (!Object.keys(valid).length && invalid.length) return jsonError("Cấu hình không hợp lệ", 400);
+      const merged = { ...((project.config ?? {}) as Record<string, unknown>), ...valid };
       await db.project.update({ where: { id: project.id }, data: { config: merged } });
-      return Response.json({ ok: true, valid: ProjectConfigSchema.safeParse(merged).success });
+      return Response.json({ ok: true, invalid, valid: ProjectConfigSchema.safeParse(merged).success });
     }
 
     const parsed = ProjectConfigSchema.safeParse(body);

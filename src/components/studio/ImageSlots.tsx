@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import { Button, Card, ErrorText, Spinner, api } from "@/components/ui";
-import type { StepProps } from "@/components/wizard/Wizard";
+import { ErrorText, Spinner, api } from "@/components/ui";
+import type { ProjectStatusDTO } from "@/lib/project/status";
 
 type Kind = "character" | "product";
 const SLOTS: { kind: Kind; slot: number; label: string }[] = [
@@ -13,7 +13,8 @@ const SLOTS: { kind: Kind; slot: number; label: string }[] = [
   { kind: "product", slot: 3, label: "Sản phẩm 4" },
 ];
 
-export function StepInputs({ data, refresh, next }: StepProps) {
+/** Two character slots then four product slots; empty ones stay empty. */
+export function ImageSlots({ data, refresh }: { data: ProjectStatusDTO; refresh: () => Promise<void> }) {
   const [error, setError] = useState<string>();
   const [uploading, setUploading] = useState<string | null>(null);
   const id = data.project.id;
@@ -41,32 +42,26 @@ export function StepInputs({ data, refresh, next }: StepProps) {
   }
 
   return (
-    <Card className="flex flex-col gap-4">
-      <p className="text-sm text-muted">
-        Hai ô đầu là ảnh nhân vật, các ô sau là ảnh sản phẩm. Ô nào không có thì để trống (cần ít nhất 1 ảnh sản phẩm). Nhận JPG, PNG, WebP tối đa 10 MB.
-      </p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-6">
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-3 gap-2">
         {SLOTS.map(({ kind, slot, label }) => {
           const asset = byKind(kind)[slot];
           const slotKey = `${kind}-${slot}`;
           return (
-            <div key={slotKey} className="flex flex-col gap-1">
-              <span className="text-xs font-medium text-muted">{label}</span>
+            <div key={slotKey} className="relative aspect-square overflow-hidden rounded-lg border border-border bg-card-2">
               {asset ? (
-                <div className="relative aspect-[3/4] overflow-hidden rounded-lg border border-border">
+                <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={asset.url} alt={label} className="size-full object-cover" />
-                  <button
-                    onClick={() => remove(asset.id)}
-                    className="absolute right-1 top-1 rounded-full bg-black/70 px-2 text-sm text-white"
-                    aria-label={`Xóa ${label}`}
-                  >
+                  <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1 py-0.5 text-center text-[10px]">{label}</span>
+                  <button onClick={() => remove(asset.id)} className="absolute right-1 top-1 rounded-full bg-black/70 px-1.5 text-xs" aria-label={`Xóa ${label}`}>
                     ×
                   </button>
-                </div>
+                </>
               ) : (
-                <label className="flex aspect-[3/4] cursor-pointer items-center justify-center rounded-lg border-2 border-dashed border-border text-2xl text-muted hover:border-accent">
-                  {uploading === slotKey ? <Spinner /> : "+"}
+                <label className="flex size-full cursor-pointer flex-col items-center justify-center gap-1 text-muted hover:text-accent">
+                  {uploading === slotKey ? <Spinner /> : <span className="text-xl leading-none">+</span>}
+                  <span className="text-[10px]">{label}</span>
                   <input
                     type="file"
                     accept="image/jpeg,image/png,image/webp"
@@ -80,10 +75,8 @@ export function StepInputs({ data, refresh, next }: StepProps) {
           );
         })}
       </div>
+      <p className="text-[11px] leading-snug text-muted">Ảnh nhân vật, sản phẩm chụp rõ, nền gọn, đúng mặt hàng thì video ra đẹp hơn. JPG, PNG, WebP tối đa 10 MB.</p>
       <ErrorText>{error}</ErrorText>
-      <Button className="self-end" disabled={!byKind("product").length} onClick={next}>
-        Tiếp tục
-      </Button>
-    </Card>
+    </div>
   );
 }

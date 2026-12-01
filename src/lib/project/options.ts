@@ -94,6 +94,22 @@ export const ProjectConfigSchema = z.preprocess(
 /** Autosave while the user is still filling the sidebar: every field optional, but each given one must be valid. */
 export const ProjectConfigDraftSchema = z.object(fields).partial();
 
+/** Keeps the draft fields that are valid on their own; returns the names of the ones that are not. */
+export function pickValidDraft(body: unknown): { valid: Partial<ProjectConfig>; invalid: string[] } {
+  const valid: Record<string, unknown> = {};
+  const invalid: string[] = [];
+  if (body && typeof body === "object") {
+    for (const [key, value] of Object.entries(body)) {
+      const schema = (fields as Record<string, z.ZodType>)[key];
+      if (!schema) continue;
+      const r = schema.safeParse(value);
+      if (r.success) valid[key] = r.data;
+      else invalid.push(key);
+    }
+  }
+  return { valid: valid as Partial<ProjectConfig>, invalid };
+}
+
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
 
 export function estimateGoogleCost(config: ProjectConfig): { seconds: number; note: string } {

@@ -1,0 +1,235 @@
+"use client";
+import { useState } from "react";
+import { Button, ErrorText, Segmented, Spinner, StatusBadge, api, inputClass, jsonInit } from "@/components/ui";
+import type { StudioProps } from "@/components/studio/Studio";
+
+type Settings = {
+  trimSilence: boolean;
+  subtitles: boolean;
+  fontSize: "nho" | "vua" | "lon";
+  position: "tren" | "giua" | "duoi";
+  subtitleStyle: "tiktok" | "co_dien" | "nen_den";
+  ctaEnd: boolean;
+  ctaText: string;
+  useLogo: boolean;
+  speed: 1 | 1.15 | 1.25;
+  useMusic: boolean;
+  musicVolume: number;
+};
+
+const OFF_ON = [[false, "Tắt"], [true, "Bật"]] as const;
+
+/** "4. GHÉP PHIM": options, the yellow merge button with progress, preview, download and caption. */
+export function MergePanel({ data, refresh }: StudioProps) {
+  const id = data.project.id;
+  const music = data.assets.find((a) => a.kind === "music");
+  const logo = data.assets.find((a) => a.kind === "logo");
+  const latest = data.renders[0];
+  const working = latest && (latest.status === "queued" || latest.status === "running");
+  const allVideos = data.scenes.length > 0 && data.scenes.every((s) => s.videoStatus === "done");
+  const seconds = data.costEstimate?.seconds;
+  const [s, setS] = useState<Settings>({
+    trimSilence: false,
+    subtitles: true,
+    fontSize: "vua",
+    position: "duoi",
+    subtitleStyle: "tiktok",
+    ctaEnd: false,
+    ctaText: "Bấm giỏ hàng mua ngay",
+    useLogo: true,
+    speed: 1,
+    useMusic: true,
+    musicVolume: 0.15,
+  });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  const [copied, setCopied] = useState(false);
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((p) => ({ ...p, [k]: v }));
+
+  async function run(key: string, fn: () => Promise<unknown>) {
+    setBusy(key);
+    setError(undefined);
+    try {
+      await fn();
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const uploadAsset = (kind: "music" | "logo", file: File) =>
+    run(kind, () => {
+      const form = new FormData();
+      form.set("kind", kind);
+      form.set("file", file);
+      return api(`/api/projects/${id}/assets`, { method: "POST", body: form });
+    });
+
+  const merge = () =>
+    run("merge", () =>
+      api(
+        `/api/projects/${id}/render`,
+        jsonInit("POST", {
+          trimSilence: s.trimSilence,
+          subtitles: s.subtitles,
+          fontSize: s.fontSize,
+          position: s.position,
+          subtitleStyle: s.subtitleStyle,
+          ctaEnd: s.ctaEnd,
+          ctaText: s.ctaText,
+          speed: s.speed,
+          musicVolume: s.musicVolume,
+          musicAssetId: s.useMusic && music ? music.id : undefined,
+          logoAssetId: s.useLogo && logo ? logo.id : undefined,
+        }),
+      ),
+    );
+
+  const captionText = latest ? [latest.caption, latest.hashtags.join(" ")].filter(Boolean).join("\n\n") : "";
+  const row = "grid grid-cols-[1fr_minmax(0,1.4fr)] items-center gap-3";
+  const lbl = "text-xs font-semibold uppercase tracking-wide text-muted";
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="grid gap-4 rounded-xl border border-border bg-card p-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(240px,1fr)]">
+        <div className="flex flex-col gap-3">
+          <h3 className="section-title">4. Ghép phim</h3>
+          <p className="text-xs text-muted">
+            Đủ {data.scenes.filter((x) => x.videoStatus === "done").length}/{data.scenes.length} cảnh.
+            {seconds ? ` Video thành phẩm dài khoảng ${seconds} giây${s.ctaEnd ? " (+2,5 giây cảnh kết)" : ""}.` : ""}
+          </p>
+          <div className={row}>
+            <span className={lbl}>Tự cắt khoảng lặng đầu/cuối mỗi cảnh</span>
+            <Segmented value={s.trimSilence} options={OFF_ON} onChange={(v) => set("trimSilence", v)} />
+          </div>
+          <div className={row}>
+            <span className={lbl}>Phụ đề chạy theo lời thoại</span>
+            <Segmented value={s.subtitles} options={OFF_ON} onChange={(v) => set("subtitles", v)} />
+          </div>
+          {s.subtitles && (
+            <>
+              <div className={row}>
+                <span className={lbl}>Cỡ chữ</span>
+                <Segmented value={s.fontSize} options={[["nho", "Nhỏ"], ["vua", "Vừa"], ["lon", "Lớn"]]} onChange={(v) => set("fontSize", v)} />
+              </div>
+              <div className={row}>
+                <span className={lbl}>Vị trí</span>
+                <Segmented value={s.position} options={[["tren", "Trên"], ["giua", "Giữa"], ["duoi", "Dưới"]]} onChange={(v) => set("position", v)} />
+              </div>
+              <div className={row}>
+                <span className={lbl}>Kiểu phụ đề</span>
+                <Segmented value={s.subtitleStyle} options={[["tiktok", "TikTok"], ["co_dien", "Cổ điển"], ["nen_den", "Nền đen"]]} onChange={(v) => set("subtitleStyle", v)} />
+              </div>
+            </>
+          )}
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={s.ctaEnd} onChange={(e) => set("ctaEnd", e.target.checked)} className="accent-yellow-400" />
+            Cảnh kết kêu gọi mua (+2,5 giây)
+          </label>
+          {s.ctaEnd && <input className={inputClass} value={s.ctaText} maxLength={60} onChange={(e) => set("ctaText", e.target.value)} />}
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={s.useLogo && !!logo} disabled={!logo} onChange={(e) => set("useLogo", e.target.checked)} className="accent-yellow-400" />
+              Logo shop ở góc video
+            </label>
+            <label className="cursor-pointer rounded-lg border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent">
+              {busy === "logo" ? <Spinner /> : logo ? "Đổi logo (PNG)" : "Tải logo (PNG nền trong)"}
+              <input type="file" accept="image/png" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAsset("logo", e.target.files[0])} />
+            </label>
+            {logo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logo.url} alt="Logo" className="h-7 rounded bg-white/10 p-0.5" />
+            )}
+          </div>
+          <div className={row}>
+            <span className={lbl}>Tốc độ</span>
+            <Segmented value={s.speed} options={[[1, "1x"], [1.15, "1.15x"], [1.25, "1.25x"]]} onChange={(v) => set("speed", v)} />
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className={lbl}>Nhạc nền</span>
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <label className="cursor-pointer rounded-lg border border-border bg-card-2 px-3 py-1.5 text-xs hover:border-accent">
+                {busy === "music" ? <Spinner /> : music ? "Đổi nhạc (mp3, m4a, wav)" : "Chọn file nhạc (mp3, m4a, wav)…"}
+                <input type="file" accept="audio/mpeg,audio/mp4,audio/wav,.mp3,.m4a,.wav" className="hidden" onChange={(e) => e.target.files?.[0] && uploadAsset("music", e.target.files[0])} />
+              </label>
+              {music && (
+                <label className="flex items-center gap-2 text-xs">
+                  <input type="checkbox" checked={s.useMusic} onChange={(e) => set("useMusic", e.target.checked)} className="accent-yellow-400" />
+                  Dùng · âm lượng {Math.round(s.musicVolume * 100)}%
+                </label>
+              )}
+            </div>
+            {music && s.useMusic && <input type="range" min={0} max={1} step={0.05} value={s.musicVolume} onChange={(e) => set("musicVolume", Number(e.target.value))} className="accent-yellow-400" />}
+          </div>
+          <ErrorText>{error ?? (latest?.status === "failed" ? latest.error : undefined)}</ErrorText>
+          {working ? (
+            <div className="flex flex-col gap-1.5">
+              <div className="h-3 overflow-hidden rounded-full bg-card-2">
+                <div className="h-full bg-accent transition-all" style={{ width: `${latest.progress}%` }} />
+              </div>
+              <p className="text-xs font-semibold uppercase text-accent">{latest.progressText ?? "Đang chờ…"}</p>
+            </div>
+          ) : (
+            <Button className="w-full py-3 font-bold uppercase" busy={busy === "merge"} disabled={!allVideos} onClick={merge}>
+              {latest?.status === "done" ? "Ghép lại" : "Ghép thành video hoàn chỉnh"}
+            </Button>
+          )}
+          {!allVideos && <p className="text-xs text-muted">Cần có video cho tất cả cảnh trước khi ghép.</p>}
+        </div>
+
+        <div className="flex flex-col items-center gap-3">
+          {latest?.videoUrl ? (
+            <>
+              <video src={latest.videoUrl} controls playsInline className="max-h-[60vh] w-full rounded-xl bg-black object-contain" />
+              {latest.downloadUrl && (
+                <a href={latest.downloadUrl} className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-ok px-4 text-sm font-semibold text-ok-fg">
+                  ↓ Tải video
+                </a>
+              )}
+            </>
+          ) : (
+            <div className="flex min-h-48 w-full items-center justify-center rounded-xl border border-dashed border-border text-xs text-muted">
+              {latest ? <StatusBadge status={latest.status} /> : "Video hoàn chỉnh hiện ở đây"}
+            </div>
+          )}
+          {latest?.expired && <p className="text-xs text-muted">Video đã quá 30 ngày và đã được xóa. Hãy ghép lại.</p>}
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h3 className="section-title">Caption + Hashtag</h3>
+          <button
+            disabled={latest?.status !== "done" || busy === "caption"}
+            onClick={() => run("caption", () => api(`/api/renders/${latest!.id}/caption`, { method: "POST" }))}
+            className="rounded-md bg-accent px-2.5 py-1 text-xs font-semibold text-accent-fg disabled:opacity-40"
+          >
+            {busy === "caption" ? "Đang viết…" : "Viết caption + hashtag"}
+          </button>
+        </div>
+        <p className="mb-2 text-xs text-muted">Mẫu viết caption cho TikTok / Reels / Shopee Video, có hashtag đúng năm.</p>
+        <textarea readOnly className={`${inputClass} w-full`} rows={4} value={captionText} placeholder="Caption và hashtag hiện ở đây sau khi ghép phim" />
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            disabled={!captionText}
+            onClick={async () => {
+              await navigator.clipboard.writeText(captionText);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            }}
+          >
+            {copied ? "Đã sao chép" : "Sao chép caption"}
+          </Button>
+          {latest?.status === "done" && latest.downloadUrl && (
+            <span className="text-xs text-muted">
+              Đã lưu trong <a href="/video" className="text-accent underline">Video của tôi</a> (giữ 30 ngày).
+            </span>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

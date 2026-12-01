@@ -1,35 +1,31 @@
 @import "tailwindcss";
 
+/* Muse Studio theme: dark navy + yellow accent (owner's choice A). */
 :root {
-  --background: #fafaf9;
-  --foreground: #1c1917;
-  --card: #ffffff;
-  --muted: #78716c;
-  --border: #e7e5e4;
-  --accent: #e11d48;
-  --accent-fg: #ffffff;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0c0a09;
-    --foreground: #f5f5f4;
-    --card: #1c1917;
-    --muted: #a8a29e;
-    --border: #292524;
-    --accent: #fb7185;
-    --accent-fg: #1c1917;
-  }
+  --background: #0b0f1a;
+  --foreground: #e7ecf5;
+  --card: #131a2b;
+  --card-2: #182238;
+  --muted: #8a96ad;
+  --border: #23304a;
+  --accent: #facc15;
+  --accent-fg: #111827;
+  --ok: #16a34a;
+  --ok-fg: #ffffff;
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
+  --color-card-2: var(--card-2);
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
+  --color-ok: var(--ok);
+  --color-ok-fg: var(--ok-fg);
   --font-sans: var(--font-be-vietnam), system-ui, sans-serif;
 }
 
@@ -37,4 +33,14 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
+}
+
+/* Thin dark scrollbars for the sidebar and the scene strip. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2b3a58 transparent;
+}
+
+.section-title {
+  @apply text-xs font-bold uppercase tracking-wider text-accent;
 }

@@ -12,7 +12,7 @@ export default async function SettingsPage() {
       <h1 className="text-2xl font-semibold">Cài đặt</h1>
       <section className="flex flex-col gap-3">
         <h2 className="font-medium">API key Google AI Studio</h2>
-        <p className="text-sm text-neutral-600 dark:text-neutral-400">
+        <p className="text-sm text-muted">
           Tạo key tại aistudio.google.com (cần bật thanh toán để dùng Veo). Key được mã hóa, Muse không hiển thị lại toàn bộ key.
         </p>
         <ApiKeyForm initialLast4={last4} />
