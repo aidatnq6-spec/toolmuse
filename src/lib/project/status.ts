@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { buildFlowPrompt } from "@/lib/project/flow";
 import { signedUrl } from "@/lib/storage";
 import { ProjectConfigSchema, estimateGoogleCost, upgradeConfig, type ProjectConfig } from "@/lib/project/options";
 
@@ -11,6 +12,8 @@ export type SceneDTO = {
   title: string;
   hasProduct: boolean;
   muteOnMerge: boolean;
+  /** Ready-to-paste prompt for making this scene's clip by hand in Google Flow (null until the config is complete). */
+  flowPrompt: string | null;
   description: string;
   camera: string;
   action: string;
@@ -80,6 +83,7 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
         title: s.title,
         hasProduct: s.hasProduct,
         muteOnMerge: s.muteOnMerge,
+        flowPrompt: parsed.success ? buildFlowPrompt(s, parsed.data, project.globalStyle, env.SCENE_SECONDS) : null,
         description: s.description,
         camera: s.camera,
         action: s.action,

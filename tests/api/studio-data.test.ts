@@ -121,6 +121,8 @@ describe("status DTO", () => {
     const body = await (await getStatus(json("GET", await cookieFor(user.id)), ctx({ id: project.id }))).json();
     expect(body.project.globalStyle).toBe("GS");
     expect(body.scenes[0]).toMatchObject({ title: "T", hasProduct: true, muteOnMerge: true });
+    expect(body.scenes[0].flowPrompt).toContain("\"lời\"");
+    expect(body.scenes[0].flowPrompt).toContain("9:16");
     expect(body.renders[0]).toMatchObject({ progress: 42, progressText: "Ghép video… 42%" });
   });
 });
