@@ -1,0 +1,31 @@
+import { randomUUID } from "node:crypto";
+import type { Job } from "@/generated/prisma/client";
+import { db } from "@/lib/db";
+import { googleClient } from "@/lib/google/client";
+import { UserError } from "@/lib/google/errors";
+import { generateSceneVideo } from "@/lib/google/video";
+import { deleteObject, getObject, projectKey, putObject } from "@/lib/storage";
+import { registerHandler, type HandlerCtx } from "@/worker/runner";
+import { loadProjectContext } from "@/worker/handlers/context";
+
+const userMessageOf = (err: unknown) => (err as { userMessage?: string })?.userMessage ?? "Lỗi không xác định, vui lòng thử lại";
+
+export async function handleSceneVideo(job: Job, ctx: HandlerCtx): Promise<void> {
+  const scene = await db.scene.findUniqueOrThrow({ where: { id: job.sceneId! } });
+  await db.scene.update({ where: { id: scene.id }, data: { videoStatus: "running", error: null } });
+  try {
+    if (scene.imageStatus !== "done" || !scene.imageKey) throw new UserError("Cần tạo ảnh cảnh này trước");
+    const { config } = await loadProjectContext(job.projectId);
+    const image = await getObject(scene.imageKey);
+    const bytes = await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config);
+    const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/video-${randomUUID()}.mp4`);
+    await putObject(key, bytes, "video/mp4");
+    if (scene.videoKey) await deleteObject(scene.videoKey).catch(() => {});
+    await db.scene.update({ where: { id: scene.id }, data: { videoStatus: "done", videoKey: key, error: null } });
+  } catch (err) {
+    await db.scene.update({ where: { id: scene.id }, data: { videoStatus: "failed", error: userMessageOf(err) } });
+    throw err;
+  }
+}
+
+registerHandler("scene_video", handleSceneVideo);

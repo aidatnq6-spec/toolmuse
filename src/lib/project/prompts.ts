@@ -33,6 +33,23 @@ export function buildImagePrompt(s: SceneText, c: ProjectConfig): string {
   ].join("\n");
 }
 
+const RATE_WORDS: Record<number, string> = { 0.8: "chậm rãi", 1: "tự nhiên", 1.2: "hơi nhanh", 1.4: "nhanh, nhiều năng lượng" };
+
+/** Prompt for animating one scene still into a video clip. */
+export function buildVideoPrompt(s: SceneText, c: ProjectConfig, audioMode: "veo" | "tts"): string {
+  const speech =
+    audioMode === "veo" && s.dialogue
+      ? `Nhân vật nói bằng tiếng Việt, ${voiceLabel(c)}, tốc độ ${RATE_WORDS[c.speechRate]}, khẩu hình khớp lời: "${s.dialogue}"`
+      : "Không có lời nói, chỉ có âm thanh môi trường nhẹ.";
+  return [
+    `Video dọc 9:16 bắt đầu từ ảnh đã cho. ${s.description}`,
+    `Hành động: ${s.action}. Góc máy: ${s.camera}.`,
+    `Phong cách: ${c.visualStyle}. Thần thái: ${c.mood}.`,
+    speech,
+    `${FIXED_CONSTRAINT} Không chèn chữ hay phụ đề vào video.`,
+  ].join("\n");
+}
+
 export function buildScriptPrompt(c: ProjectConfig, t: Template): string {
   const face = c.faceMode === "lo_mat" ? "Nhân vật lộ mặt, nói trực tiếp vào camera." : "Góc nhìn POV thứ nhất, chỉ thấy tay nhân vật, không lộ mặt.";
   const dialogue = !c.dialogue

@@ -1,3 +1,4 @@
 // Imports each job handler module so it registers itself with the runner.
 import "@/worker/handlers/script";
 import "@/worker/handlers/scene-image";
+import "@/worker/handlers/scene-video";
