@@ -20,7 +20,7 @@ export async function handleSceneVideo(job: Job, ctx: HandlerCtx): Promise<void>
     const { config, project } = await loadProjectContext(job.projectId);
     const image = await getObject(scene.imageKey);
     const bytes =
-      env.MEDIA_MODE === "mock"
+      env.MEDIA_MODE !== "google"
         ? await mockSceneVideo(image, env.SCENE_SECONDS, config.aspectRatio)
         : await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config, { globalStyle: project.globalStyle });
     const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/video-${randomUUID()}.mp4`);

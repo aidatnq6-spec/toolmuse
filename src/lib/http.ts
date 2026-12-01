@@ -1,6 +1,7 @@
 import type { User } from "@/generated/prisma/client";
 import { userFromRequest } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 
 export const jsonError = (error: string, status: number) => Response.json({ error }, { status });
 export const unauthorized = () => jsonError("Vui lòng đăng nhập", 401);
@@ -18,6 +19,7 @@ export const getOwnedScene = (userId: string, sceneId: string) =>
 
 /** 400 response if the user has not saved a Google key yet, else null. Lets routes fail fast before queueing work. */
 export async function requireApiKey(userId: string): Promise<Response | null> {
+  if (env.MEDIA_MODE === "offline") return null;
   const key = await db.apiKey.findUnique({ where: { userId }, select: { id: true } });
   return key ? null : jsonError("Bạn chưa nhập API key", 400);
 }

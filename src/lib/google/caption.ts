@@ -6,6 +6,7 @@ import { ProjectConfigSchema, type ProjectConfig } from "@/lib/project/options";
 import { UserError, mapGoogleError } from "@/lib/google/errors";
 import { parseModelList, withModelFallback } from "@/lib/google/fallback";
 import { dateContext, upcomingTetYear, vnYear } from "@/lib/project/dates";
+import { offlineCaption } from "@/lib/project/offline";
 import type { ScriptScene } from "@/lib/google/script";
 
 export { upcomingTetYear };
@@ -104,7 +105,7 @@ export async function captionRender(ai: GoogleGenAI, renderId: string): Promise<
     include: { project: { include: { scenes: { orderBy: { index: "asc" } } } } },
   });
   const config = ProjectConfigSchema.parse(render.project.config);
-  const result = await generateCaption(ai, config, render.project.scenes);
+  const result = env.MEDIA_MODE === "offline" ? offlineCaption(config) : await generateCaption(ai, config, render.project.scenes);
   await db.render.update({ where: { id: renderId }, data: result });
   return result;
 }

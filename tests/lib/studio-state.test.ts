@@ -15,6 +15,7 @@ const dto = (scenes: SceneDTO[], renderStatus?: StepStatus): ProjectStatusDTO =>
   scriptJob: null,
   costEstimate: null,
   mockMedia: true,
+  mediaMode: "mock",
 });
 
 describe("stepState", () => {

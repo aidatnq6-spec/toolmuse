@@ -45,6 +45,7 @@ export type ProjectStatusDTO = {
   costEstimate: { seconds: number; note: string } | null;
   /** Test mode: scene images/videos are made locally, not by Google. */
   mockMedia: boolean;
+  mediaMode: "google" | "mock" | "offline";
 };
 
 const url = (key: string | null | undefined, name?: string) => (key ? signedUrl(key, 3600, name) : Promise.resolve(undefined));
@@ -107,6 +108,7 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
     ),
     scriptJob: project.jobs[0] ? { status: project.jobs[0].status, error: project.jobs[0].error ?? undefined } : null,
     costEstimate: parsed.success ? estimateGoogleCost(parsed.data) : null,
-    mockMedia: env.MEDIA_MODE === "mock",
+    mockMedia: env.MEDIA_MODE !== "google",
+    mediaMode: env.MEDIA_MODE,
   };
 }

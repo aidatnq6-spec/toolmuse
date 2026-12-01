@@ -50,7 +50,9 @@ export function Studio({ initial, sceneSeconds }: { initial: ProjectStatusDTO; s
         <main className="flex-1 px-4 pb-36 pt-4 lg:min-h-0 lg:overflow-y-auto lg:px-6 lg:pb-8">
           {data.mockMedia && (
             <p className="mb-4 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent">
-              Chế độ thử: ảnh và video cảnh được làm từ ảnh bạn tải lên (không gọi Google, không tốn phí).
+              {data.mediaMode === "offline"
+                ? "Chế độ offline: kịch bản, caption theo mẫu; ảnh và video cảnh làm từ ảnh bạn tải lên. Không gọi Google, không tốn phí."
+                : "Chế độ thử: ảnh và video cảnh được làm từ ảnh bạn tải lên (không gọi Google, không tốn phí)."}
             </p>
           )}
           <SceneColumns {...props} />

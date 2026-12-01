@@ -3,6 +3,8 @@ import { db } from "@/lib/db";
 import { googleClient } from "@/lib/google/client";
 import { generateScript } from "@/lib/google/script";
 import { getTemplate } from "@/lib/project/options";
+import { env } from "@/lib/env";
+import { offlineScript } from "@/lib/project/offline";
 import { registerHandler, type HandlerCtx } from "@/worker/runner";
 import { loadProjectContext } from "@/worker/handlers/context";
 
@@ -10,7 +12,10 @@ export async function handleScript(job: Job, ctx: HandlerCtx): Promise<void> {
   try {
     const { config, refs } = await loadProjectContext(job.projectId);
     const template = getTemplate(config.templateId)!;
-    const { globalStyle, scenes } = await generateScript(googleClient(ctx.apiKey), config, template, [...refs.character, ...refs.product]);
+    const { globalStyle, scenes } =
+      env.MEDIA_MODE === "offline"
+        ? offlineScript(config)
+        : await generateScript(googleClient(ctx.apiKey), config, template, [...refs.character, ...refs.product]);
 
     await db.$transaction([
       db.scene.deleteMany({ where: { projectId: job.projectId } }),

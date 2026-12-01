@@ -4,6 +4,7 @@ import { KeyError, getUserKey } from "@/lib/apikey";
 import { MSG, UserError } from "@/lib/google/errors";
 import { enqueue } from "@/lib/jobs/queue";
 import { ProjectConfigSchema } from "@/lib/project/options";
+import { env } from "@/lib/env";
 import { failJobDomain } from "@/worker/recovery";
 
 export type HandlerCtx = { apiKey: string };
@@ -84,14 +85,15 @@ export async function runJob(jobId: string): Promise<RunResult> {
     handler = handlers.get(job.type);
     if (!handler) throw new Error(`no handler for ${job.type}`);
     apiKey = await getUserKey(job.userId);
-    if (!apiKey) throw new UserError("Bạn chưa nhập API key");
+    // Offline test mode never calls Google, so it needs no key.
+    if (!apiKey && env.MEDIA_MODE !== "offline") throw new UserError("Bạn chưa nhập API key");
     if (!(await claim(job))) return "deferred";
   } catch (err) {
     return fail(job, err);
   }
 
   try {
-    await handler({ ...job, status: "running" }, { apiKey });
+    await handler({ ...job, status: "running" }, { apiKey: apiKey ?? "" });
     await finish(job.id, "done");
     return "done";
   } catch (err) {

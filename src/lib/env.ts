@@ -21,8 +21,9 @@ const schema = z.object({
   AUDIO_MODE: z.enum(["veo", "tts"]),
   /** Gemini Omni clips are 3–15 s. */
   SCENE_SECONDS: z.coerce.number().int().min(3).max(15),
-  /** "mock": scene images/videos are made locally from the uploaded photos (no Google image/video cost). */
-  MEDIA_MODE: z.enum(["google", "mock"]).default("google"),
+  /** "mock": scene images/videos made locally from the uploaded photos (script + caption still Gemini).
+   *  "offline": like mock, and the script + caption come from local templates too (no Google call at all). */
+  MEDIA_MODE: z.enum(["google", "mock", "offline"]).default("google"),
 });
 
 export type Env = z.infer<typeof schema>;

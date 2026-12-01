@@ -18,7 +18,7 @@ export async function handleSceneImage(job: Job, ctx: HandlerCtx): Promise<void>
     const { config, refs, project } = await loadProjectContext(job.projectId);
     const photos = { character: refs.character.map((r) => r.data), product: refs.product.map((r) => r.data) };
     const bytes =
-      env.MEDIA_MODE === "mock"
+      env.MEDIA_MODE !== "google"
         ? await mockSceneImage(scene.hasProduct ? photos : { character: photos.character, product: photos.character.length ? [] : photos.product }, scene.index, config.aspectRatio)
         : await generateSceneImage(googleClient(ctx.apiKey), photos, scene, config, project.globalStyle);
     const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/image-${randomUUID()}.png`);
