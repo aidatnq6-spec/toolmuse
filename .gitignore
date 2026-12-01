@@ -46,3 +46,7 @@ next-env.d.ts
 .env.local
 /storage-dev/
 !.env.example
+
+/src/generated/prisma
+
+/src/generated/

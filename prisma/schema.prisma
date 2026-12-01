@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ProjectStatus {
+  draft
+  scripting
+  scripted
+  rendering
+  done
+}
+
+enum StepStatus {
+  idle
+  queued
+  running
+  done
+  failed
+}
+
+enum AssetKind {
+  character
+  product
+  music
+}
+
+enum JobType {
+  script
+  scene_image
+  scene_video
+  scene_audio
+  render
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  apiKey       ApiKey?
+  projects     Project[]
+  jobs         Job[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model ApiKey {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ciphertext Bytes
+  last4      String
+  createdAt  DateTime @default(now())
+}
+
+model Project {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  config    Json
+  status    ProjectStatus @default(draft)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  assets    Asset[]
+  scenes    Scene[]
+  renders   Render[]
+  jobs      Job[]
+
+  @@index([userId])
+}
+
+model Asset {
+  id         String    @id @default(cuid())
+  projectId  String
+  project    Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind       AssetKind
+  storageKey String
+  mime       String
+  order      Int
+}
+
+model Scene {
+  id          String     @id @default(cuid())
+  projectId   String
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  index       Int
+  description String
+  camera      String
+  action      String
+  dialogue    String
+  imageStatus StepStatus @default(idle)
+  imageKey    String?
+  videoStatus StepStatus @default(idle)
+  videoKey    String?
+  audioKey    String?
+  error       String?
+  jobs        Job[]
+
+  @@unique([projectId, index])
+}
+
+model Render {
+  id        String     @id @default(cuid())
+  projectId String
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  settings  Json
+  status    StepStatus @default(queued)
+  outputKey String?
+  caption   String?
+  hashtags  String[]
+  error     String?
+  createdAt DateTime   @default(now())
+}
+
+model Job {
+  id         String     @id @default(cuid())
+  userId     String
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId  String
+  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type       JobType
+  sceneId    String?
+  scene      Scene?     @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  status     StepStatus @default(queued)
+  error      String?
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime   @default(now())
+
+  @@index([userId, type, status])
+}

@@ -1,5 +1,5 @@
 // Test defaults so modules importing `env` can load. Real values come from .env in dev/prod.
-process.env.DATABASE_URL ??= "postgresql://muse:muse@localhost:5432/muse_test";
+process.env.DATABASE_URL ??= "postgresql://muse@localhost:5433/muse_test";
 process.env.MUSE_MASTER_KEY ??= Buffer.alloc(32, 7).toString("base64");
 process.env.SESSION_SECRET ??= "test-session-secret-at-least-32-chars!!";
 process.env.S3_ENDPOINT ??= "http://localhost:9000";
