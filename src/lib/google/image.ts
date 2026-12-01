@@ -14,9 +14,11 @@ export const NO_IMAGE = "Không tạo được ảnh, vui lòng thử lại";
 export async function generateSceneImage(
   ai: GoogleGenAI,
   refs: { character: Buffer[]; product: Buffer[] },
-  scene: ScriptScene,
+  scene: ScriptScene & { hasProduct?: boolean },
   config: ProjectConfig,
+  globalStyle = "",
 ): Promise<Buffer> {
+  const photos = scene.hasProduct === false ? refs.character : [...refs.character, ...refs.product];
   let res;
   try {
     res = await withModelFallback(parseModelList(env.GEMINI_IMAGE_MODEL), (model) => ai.models.generateContent({
@@ -25,12 +27,12 @@ export async function generateSceneImage(
         {
           role: "user",
           parts: [
-            ...[...refs.character, ...refs.product].map((b) => ({ inlineData: { mimeType: "image/jpeg", data: b.toString("base64") } })),
-            { text: buildImagePrompt(scene, config) },
+            ...photos.map((b) => ({ inlineData: { mimeType: "image/jpeg", data: b.toString("base64") } })),
+            { text: buildImagePrompt(scene, config, globalStyle) },
           ],
         },
       ],
-      config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "9:16" } },
+      config: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: config.aspectRatio } },
     }));
   } catch (err) {
     throw mapGoogleError(err);

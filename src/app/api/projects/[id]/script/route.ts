@@ -39,6 +39,7 @@ const Edit = z.object({
     .array(
       z.object({
         id: z.string(),
+        title: z.string().trim().max(120).optional(),
         description: z.string().trim().min(1, "Mô tả cảnh không được để trống").max(2000),
         camera: z.string().trim().max(300),
         action: z.string().trim().max(1000),
@@ -64,12 +65,18 @@ export const PUT = (req: Request, { params }: Ctx) =>
       const scene = current.get(edit.id);
       if (!scene) return notFound();
       const changed = (["description", "camera", "action", "dialogue"] as const).some((f) => scene[f] !== edit[f]);
-      if (!changed) continue;
+      const titleChanged = edit.title !== undefined && edit.title !== scene.title;
+      if (!changed) {
+        // A new title alone never invalidates the scene's image or video.
+        if (titleChanged) updates.push(db.scene.update({ where: { id: scene.id }, data: { title: edit.title } }));
+        continue;
+      }
       const visualChanged = scene.description !== edit.description || scene.camera !== edit.camera || scene.action !== edit.action;
       updates.push(
         db.scene.update({
           where: { id: scene.id },
           data: {
+            ...(titleChanged ? { title: edit.title } : {}),
             description: edit.description,
             camera: edit.camera,
             action: edit.action,

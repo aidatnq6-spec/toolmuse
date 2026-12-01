@@ -27,6 +27,7 @@ enum AssetKind {
   character
   product
   music
+  logo
 }
 
 enum JobType {
@@ -38,11 +39,12 @@ enum JobType {
 }
 
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
+  id           String       @id @default(cuid())
+  email        String       @unique
   passwordHash String
-  createdAt    DateTime  @default(now())
+  createdAt    DateTime     @default(now())
   sessions     Session[]
+  presets      UserPreset[]
   apiKey       ApiKey?
   projects     Project[]
   jobs         Job[]
@@ -67,18 +69,19 @@ model ApiKey {
 }
 
 model Project {
-  id        String        @id @default(cuid())
-  userId    String
-  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String
-  config    Json
-  status    ProjectStatus @default(draft)
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  assets    Asset[]
-  scenes    Scene[]
-  renders   Render[]
-  jobs      Job[]
+  id          String        @id @default(cuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  config      Json
+  status      ProjectStatus @default(draft)
+  globalStyle String        @default("")
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  assets      Asset[]
+  scenes      Scene[]
+  renders     Render[]
+  jobs        Job[]
 
   @@index([userId])
 }
@@ -98,6 +101,9 @@ model Scene {
   projectId   String
   project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   index       Int
+  title       String     @default("")
+  hasProduct  Boolean    @default(true)
+  muteOnMerge Boolean    @default(false)
   description String
   camera      String
   action      String
@@ -114,16 +120,18 @@ model Scene {
 }
 
 model Render {
-  id        String     @id @default(cuid())
-  projectId String
-  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  settings  Json
-  status    StepStatus @default(queued)
-  outputKey String?
-  caption   String?
-  hashtags  String[]
-  error     String?
-  createdAt DateTime   @default(now())
+  id           String     @id @default(cuid())
+  projectId    String
+  project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  settings     Json
+  status       StepStatus @default(queued)
+  outputKey    String?
+  progress     Int        @default(0)
+  progressText String?
+  caption      String?
+  hashtags     String[]
+  error        String?
+  createdAt    DateTime   @default(now())
 }
 
 model Job {
@@ -136,10 +144,22 @@ model Job {
   sceneId    String?
   scene      Scene?     @relation(fields: [sceneId], references: [id], onDelete: Cascade)
   status     StepStatus @default(queued)
+  attempt    Int        @default(0)
   error      String?
   startedAt  DateTime?
   finishedAt DateTime?
   createdAt  DateTime   @default(now())
 
   @@index([userId, type, status])
+}
+
+model UserPreset {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  config    Json
+  createdAt DateTime @default(now())
+
+  @@unique([userId, name])
 }

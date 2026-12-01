@@ -15,12 +15,12 @@ export async function handleSceneImage(job: Job, ctx: HandlerCtx): Promise<void>
   const scene = await db.scene.findUniqueOrThrow({ where: { id: job.sceneId! } });
   await db.scene.update({ where: { id: scene.id }, data: { imageStatus: "running", error: null } });
   try {
-    const { config, refs } = await loadProjectContext(job.projectId);
+    const { config, refs, project } = await loadProjectContext(job.projectId);
     const photos = { character: refs.character.map((r) => r.data), product: refs.product.map((r) => r.data) };
     const bytes =
       env.MEDIA_MODE === "mock"
-        ? await mockSceneImage(photos, scene.index)
-        : await generateSceneImage(googleClient(ctx.apiKey), photos, scene, config);
+        ? await mockSceneImage(scene.hasProduct ? photos : { character: photos.character, product: photos.character.length ? [] : photos.product }, scene.index, config.aspectRatio)
+        : await generateSceneImage(googleClient(ctx.apiKey), photos, scene, config, project.globalStyle);
     const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/image-${randomUUID()}.png`);
     await putObject(key, bytes, "image/png");
     if (scene.imageKey) await deleteObject(scene.imageKey).catch(() => {});

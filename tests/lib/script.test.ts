@@ -19,9 +19,9 @@ const refs = [{ mime: "image/jpeg", data: Buffer.from([1, 2, 3]) }];
 describe("generateScript", () => {
   it("returns the scenes and sends the reference images as inline data", async () => {
     const { ai, generateContent } = fakeAi({ text: JSON.stringify({ scenes: [1, 2, 3, 4].map(scene) }) });
-    const scenes = await generateScript(ai, config, template, refs);
+    const { scenes } = await generateScript(ai, config, template, refs);
     expect(scenes).toHaveLength(4);
-    expect(scenes[0]).toEqual(scene(1));
+    expect(scenes[0]).toEqual({ ...scene(1), title: "" });
     const call = generateContent.mock.calls[0][0];
     expect(call.config.responseMimeType).toBe("application/json");
     expect(JSON.stringify(call.contents)).toContain(Buffer.from([1, 2, 3]).toString("base64"));
@@ -39,7 +39,7 @@ describe("generateScript", () => {
 
   it("blanks dialogue when dialogue is off", async () => {
     const { ai } = fakeAi({ text: JSON.stringify({ scenes: [1, 2, 3, 4].map(scene) }) });
-    const scenes = await generateScript(ai, { ...config, dialogue: false }, template, refs);
+    const { scenes } = await generateScript(ai, { ...config, dialogue: false }, template, refs);
     expect(scenes.every((s) => s.dialogue === "")).toBe(true);
   });
 
@@ -65,5 +65,15 @@ describe("mapGoogleError", () => {
   it("passes through errors that already carry a userMessage", () => {
     const e = Object.assign(new Error("x"), { userMessage: "Y" });
     expect(mapGoogleError(e)).toBe(e);
+  });
+});
+
+describe("generateScript v2", () => {
+  it("returns the global style and a title per scene", async () => {
+    const body = { globalStyle: "Ánh sáng ấm", scenes: [1, 2, 3, 4].map((i) => ({ ...scene(i), title: `Tiêu đề ${i}` })) };
+    const { ai } = fakeAi({ text: JSON.stringify(body) });
+    const out = await generateScript(ai, config, template, refs);
+    expect(out.globalStyle).toBe("Ánh sáng ấm");
+    expect(out.scenes[0].title).toBe("Tiêu đề 1");
   });
 });

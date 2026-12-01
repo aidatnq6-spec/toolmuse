@@ -8,6 +8,9 @@ export type StepStatus = "idle" | "queued" | "running" | "done" | "failed";
 export type SceneDTO = {
   id: string;
   index: number;
+  title: string;
+  hasProduct: boolean;
+  muteOnMerge: boolean;
   description: string;
   camera: string;
   action: string;
@@ -27,13 +30,15 @@ export type RenderDTO = {
   caption: string | null;
   hashtags: string[];
   error?: string;
+  progress: number;
+  progressText?: string;
   expired: boolean;
   createdAt: string;
 };
 
 export type ProjectStatusDTO = {
-  project: { id: string; title: string; status: string; config: Partial<ProjectConfig>; configValid: boolean };
-  assets: { id: string; kind: "character" | "product" | "music"; order: number; url: string }[];
+  project: { id: string; title: string; status: string; config: Partial<ProjectConfig>; configValid: boolean; globalStyle: string };
+  assets: { id: string; kind: "character" | "product" | "music" | "logo"; order: number; url: string }[];
   scenes: SceneDTO[];
   renders: RenderDTO[];
   scriptJob: { status: StepStatus; error?: string } | null;
@@ -62,7 +67,7 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
   const config = (project.config ?? {}) as Partial<ProjectConfig>;
 
   return {
-    project: { id: project.id, title: project.title, status: project.status, config, configValid: parsed.success },
+    project: { id: project.id, title: project.title, status: project.status, config, configValid: parsed.success, globalStyle: project.globalStyle },
     assets: await Promise.all(
       project.assets.map(async (a) => ({ id: a.id, kind: a.kind, order: a.order, url: (await url(a.storageKey))! })),
     ),
@@ -70,6 +75,9 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
       project.scenes.map(async (s) => ({
         id: s.id,
         index: s.index,
+        title: s.title,
+        hasProduct: s.hasProduct,
+        muteOnMerge: s.muteOnMerge,
         description: s.description,
         camera: s.camera,
         action: s.action,
@@ -90,6 +98,8 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
         caption: r.caption,
         hashtags: r.hashtags,
         error: r.error ?? undefined,
+        progress: r.progress,
+        progressText: r.progressText ?? undefined,
         expired: r.status === "done" && !r.outputKey,
         createdAt: r.createdAt.toISOString(),
       })),

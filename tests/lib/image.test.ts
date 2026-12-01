@@ -50,3 +50,19 @@ describe("generateSceneImage", () => {
     await expect(generateSceneImage(ai, refs, scene, config)).rejects.toMatchObject({ userMessage: "Không tạo được ảnh, vui lòng thử lại" });
   });
 });
+
+describe("generateSceneImage v2", () => {
+  it("leaves out product photos when the scene has no product", async () => {
+    const { ai, generateContent } = fakeAi(imageResponse);
+    await generateSceneImage(ai, refs, { ...scene, hasProduct: false }, config);
+    const inline = generateContent.mock.calls[0][0].contents[0].parts.filter((p: { inlineData?: unknown }) => p.inlineData);
+    expect(inline).toHaveLength(1);
+  });
+  it("asks for 16:9 when the project is landscape and includes the global style", async () => {
+    const { ai, generateContent } = fakeAi(imageResponse);
+    await generateSceneImage(ai, refs, scene, { ...config, aspectRatio: "16:9" }, "Ánh sáng ấm");
+    const call = generateContent.mock.calls[0][0];
+    expect(call.config.imageConfig.aspectRatio).toBe("16:9");
+    expect(JSON.stringify(call.contents)).toContain("Phong cách chung: Ánh sáng ấm");
+  });
+});

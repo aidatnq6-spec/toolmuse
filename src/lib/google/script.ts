@@ -7,32 +7,35 @@ import { MSG, UserError, mapGoogleError } from "@/lib/google/errors";
 import { parseModelList, withModelFallback } from "@/lib/google/fallback";
 
 export type ScriptScene = { description: string; camera: string; action: string; dialogue: string };
+export type Script = { globalStyle: string; scenes: (ScriptScene & { title: string })[] };
 export type RefImage = { mime: string; data: Buffer };
 
-const SceneSchema = z.object({ description: z.string().min(1), camera: z.string(), action: z.string(), dialogue: z.string() });
-const ScriptSchema = z.object({ scenes: z.array(SceneSchema) });
+const SceneSchema = z.object({ title: z.string().default(""), description: z.string().min(1), camera: z.string(), action: z.string(), dialogue: z.string() });
+const ScriptSchema = z.object({ globalStyle: z.string().default(""), scenes: z.array(SceneSchema) });
 
 const responseSchema = {
   type: Type.OBJECT,
   properties: {
+    globalStyle: { type: Type.STRING },
     scenes: {
       type: Type.ARRAY,
       items: {
         type: Type.OBJECT,
         properties: {
+          title: { type: Type.STRING },
           description: { type: Type.STRING },
           camera: { type: Type.STRING },
           action: { type: Type.STRING },
           dialogue: { type: Type.STRING },
         },
-        required: ["description", "camera", "action", "dialogue"],
+        required: ["title", "description", "camera", "action", "dialogue"],
       },
     },
   },
-  required: ["scenes"],
+  required: ["globalStyle", "scenes"],
 };
 
-export async function generateScript(ai: GoogleGenAI, config: ProjectConfig, template: Template, refs: RefImage[]): Promise<ScriptScene[]> {
+export async function generateScript(ai: GoogleGenAI, config: ProjectConfig, template: Template, refs: RefImage[]): Promise<Script> {
   let res;
   try {
     res = await withModelFallback(parseModelList(env.GEMINI_TEXT_MODEL), (model) => ai.models.generateContent({
@@ -61,5 +64,8 @@ export async function generateScript(ai: GoogleGenAI, config: ProjectConfig, tem
     throw new UserError(MSG.badScript, err);
   }
   if (parsed.scenes.length !== config.sceneCount) throw new UserError(MSG.badScript);
-  return parsed.scenes.map((s) => ({ ...s, dialogue: config.dialogue ? s.dialogue.trim() : "" }));
+  return {
+    globalStyle: parsed.globalStyle.trim(),
+    scenes: parsed.scenes.map((s) => ({ ...s, title: s.title.trim(), dialogue: config.dialogue ? s.dialogue.trim() : "" })),
+  };
 }

@@ -5,7 +5,7 @@ import { UserError } from "@/lib/google/errors";
 import type { RefImage } from "@/lib/google/script";
 
 export type ProjectContext = {
-  project: { id: string; userId: string; status: string };
+  project: { id: string; userId: string; status: string; globalStyle: string };
   config: ProjectConfig;
   refs: { character: RefImage[]; product: RefImage[] };
 };
@@ -27,7 +27,7 @@ export async function loadProjectContext(projectId: string): Promise<ProjectCont
     );
 
   return {
-    project: { id: project.id, userId: project.userId, status: project.status },
+    project: { id: project.id, userId: project.userId, status: project.status, globalStyle: project.globalStyle },
     config: parsed.data,
     refs: { character: await load("character"), product: await load("product") },
   };

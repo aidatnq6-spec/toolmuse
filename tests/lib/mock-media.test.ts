@@ -49,3 +49,14 @@ describe("mockSceneVideo", () => {
     expect(info).toMatchObject({ width: 1080, height: 1920, hasAudio: true });
   }, 60_000);
 });
+
+describe("mock media 16:9", () => {
+  it("makes landscape images and videos", async () => {
+    const img = await mockSceneImage({ character: [], product: [await square()] }, 0, "16:9");
+    expect(await sharp(img).metadata()).toMatchObject({ width: 1920, height: 1080 });
+    const mp4 = await mockSceneVideo(img, 3, "16:9");
+    const dir = mkdtempSync(join(tmpdir(), "muse-mock-"));
+    writeFileSync(join(dir, "v.mp4"), mp4);
+    expect(await probe(join(dir, "v.mp4"))).toMatchObject({ width: 1920, height: 1080 });
+  }, 60_000);
+});

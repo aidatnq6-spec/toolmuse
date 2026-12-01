@@ -15,6 +15,7 @@ export type VideoOpts = {
   /** Whole-scene budget (generation + file processing). Default 15 min. */
   timeoutMs?: number;
   fetchBytes?: (url: string, apiKey: string) => Promise<Buffer>;
+  globalStyle?: string;
 };
 
 export const filesDownloadUrl = (fileId: string) =>
@@ -60,9 +61,9 @@ export async function generateSceneVideo(
           model,
           input: [
             { type: "image", data: image.toString("base64"), mime_type: "image/png" },
-            { type: "text", text: buildVideoPrompt(scene, config, env.AUDIO_MODE) },
+            { type: "text", text: buildVideoPrompt(scene, config, env.AUDIO_MODE, opts.globalStyle) },
           ],
-          response_format: { type: "video", aspect_ratio: "9:16", duration: `${env.SCENE_SECONDS}s`, resolution: "720p" },
+          response_format: { type: "video", aspect_ratio: config.aspectRatio, duration: `${env.SCENE_SECONDS}s`, resolution: "720p" },
         } as never,
         { timeout_ms: timeoutMs },
       ),

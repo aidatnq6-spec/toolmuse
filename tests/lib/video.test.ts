@@ -90,3 +90,11 @@ describe("generateSceneVideo (Gemini Omni, Interactions API)", () => {
     });
   });
 });
+
+describe("generateSceneVideo v2", () => {
+  it("requests 16:9 for landscape projects", async () => {
+    const { ai, create } = fakeAi({ id: "v1", status: "completed", output_video: { data: mp4.toString("base64") } });
+    await generateSceneVideo(ai, "key", image, scene, { ...config, aspectRatio: "16:9" }, fast);
+    expect((create.mock.calls[0] as unknown as [Record<string, any>])[0].response_format.aspect_ratio).toBe("16:9");
+  });
+});

@@ -17,12 +17,12 @@ export async function handleSceneVideo(job: Job, ctx: HandlerCtx): Promise<void>
   await db.scene.update({ where: { id: scene.id }, data: { videoStatus: "running", error: null } });
   try {
     if (scene.imageStatus !== "done" || !scene.imageKey) throw new UserError("Cần tạo ảnh cảnh này trước");
-    const { config } = await loadProjectContext(job.projectId);
+    const { config, project } = await loadProjectContext(job.projectId);
     const image = await getObject(scene.imageKey);
     const bytes =
       env.MEDIA_MODE === "mock"
-        ? await mockSceneVideo(image, env.SCENE_SECONDS)
-        : await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config);
+        ? await mockSceneVideo(image, env.SCENE_SECONDS, config.aspectRatio)
+        : await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config, { globalStyle: project.globalStyle });
     const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/video-${randomUUID()}.mp4`);
     await putObject(key, bytes, "video/mp4");
     if (scene.videoKey) await deleteObject(scene.videoKey).catch(() => {});

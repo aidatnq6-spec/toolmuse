@@ -43,7 +43,18 @@ export function validateMusic(file: UploadFile): UploadCheck {
 export const normalizeImage = (bytes: Buffer): Promise<Buffer> =>
   sharp(bytes).rotate().resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
 
-export const LIMITS = { character: 2, product: 4, music: 1 } as const;
+export const LIMITS = { character: 2, product: 4, music: 1, logo: 1 } as const;
+
+/** Shop logo: PNG (keeps transparency), at most 5 MB. */
+export function validateLogo(file: UploadFile): UploadCheck {
+  if (file.size > 5 * MB) return { ok: false, message: "Logo quá lớn (tối đa 5 MB)" };
+  if (sniffImage(file.bytes) !== "image/png") return { ok: false, message: "Logo phải là ảnh PNG (nền trong suốt)" };
+  return { ok: true, mime: "image/png" };
+}
+
+/** PNG, longest side ≤ 1024px, transparency kept. */
+export const normalizeLogo = (bytes: Buffer): Promise<Buffer> =>
+  sharp(bytes).resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).png().toBuffer();
 
 /** Returns a Vietnamese error if inputs are not ready for scripting, else null. */
 export function checkInputs(assets: { kind: string }[]): string | null {

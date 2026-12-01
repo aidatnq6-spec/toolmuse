@@ -10,12 +10,12 @@ export async function handleScript(job: Job, ctx: HandlerCtx): Promise<void> {
   try {
     const { config, refs } = await loadProjectContext(job.projectId);
     const template = getTemplate(config.templateId)!;
-    const scenes = await generateScript(googleClient(ctx.apiKey), config, template, [...refs.character, ...refs.product]);
+    const { globalStyle, scenes } = await generateScript(googleClient(ctx.apiKey), config, template, [...refs.character, ...refs.product]);
 
     await db.$transaction([
       db.scene.deleteMany({ where: { projectId: job.projectId } }),
       db.scene.createMany({ data: scenes.map((s, index) => ({ ...s, index, projectId: job.projectId })) }),
-      db.project.update({ where: { id: job.projectId }, data: { status: "scripted" } }),
+      db.project.update({ where: { id: job.projectId }, data: { status: "scripted", globalStyle } }),
     ]);
   } catch (err) {
     const hasScenes = (await db.scene.count({ where: { projectId: job.projectId } })) > 0;
