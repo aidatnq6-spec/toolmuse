@@ -26,6 +26,7 @@ export type RenderDTO = {
   caption: string | null;
   hashtags: string[];
   error?: string;
+  expired: boolean;
   createdAt: string;
 };
 
@@ -86,6 +87,7 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
         caption: r.caption,
         hashtags: r.hashtags,
         error: r.error ?? undefined,
+        expired: r.status === "done" && !r.outputKey,
         createdAt: r.createdAt.toISOString(),
       })),
     ),

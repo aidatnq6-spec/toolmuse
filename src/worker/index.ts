@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { getBoss, JOB_TYPES, queueName, send, type QueueMessage } from "@/lib/jobs/queue";
 import { runJob } from "@/worker/runner";
+import { cleanupOldMedia } from "@/worker/handlers/cleanup";
 import "@/worker/registry";
 
 const DEFER_SECONDS = 15;
@@ -14,6 +15,10 @@ async function main() {
       if (result === "deferred") await send(msg.data.jobId, type, DEFER_SECONDS);
     });
   }
+  await boss.schedule("muse.cleanup", "0 3 * * *", null, { tz: "Asia/Ho_Chi_Minh" });
+  await boss.work("muse.cleanup", async () => {
+    await cleanupOldMedia(new Date());
+  });
   console.log("[worker] ready");
 }
 

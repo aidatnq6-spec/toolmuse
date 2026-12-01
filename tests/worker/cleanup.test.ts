@@ -1,0 +1,59 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { cleanupOldMedia, daysLeftLabel, RETENTION_DAYS } from "@/worker/handlers/cleanup";
+import { db } from "@/lib/db";
+import { getObject, putObject, projectKey } from "@/lib/storage";
+import { resetDb } from "../helpers/db";
+import { startFakeS3 } from "../helpers/s3";
+import { seedProject, seedScenes } from "../helpers/fixtures";
+
+let stop: () => Promise<void>;
+beforeAll(async () => {
+  stop = await startFakeS3();
+});
+afterAll(() => stop());
+beforeEach(resetDb);
+
+const DAY = 86_400_000;
+
+async function projectAged(days: number) {
+  const { user, project } = await seedProject();
+  const [scene] = await seedScenes(project.id, 1, { imageStatus: "done", videoStatus: "done" });
+  const img = projectKey(user.id, project.id, "scenes/0/image.png");
+  const out = projectKey(user.id, project.id, "renders/r.mp4");
+  await putObject(img, Buffer.from("i"), "image/png");
+  await putObject(out, Buffer.from("v"), "video/mp4");
+  await db.scene.update({ where: { id: scene.id }, data: { imageKey: img, videoKey: img } });
+  await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: out } });
+  await db.$executeRaw`UPDATE "Project" SET "updatedAt" = ${new Date(Date.now() - days * DAY)} WHERE id = ${project.id}`;
+  return { project, img, out };
+}
+
+describe("cleanupOldMedia", () => {
+  it(`deletes media of projects untouched for more than ${RETENTION_DAYS} days`, async () => {
+    expect(RETENTION_DAYS).toBe(30);
+    const { project, img, out } = await projectAged(31);
+    const res = await cleanupOldMedia(new Date());
+    expect(res.deleted).toBeGreaterThanOrEqual(4); // 2 input images + scene image + render
+    await expect(getObject(img)).rejects.toThrow();
+    await expect(getObject(out)).rejects.toThrow();
+    const scene = await db.scene.findFirstOrThrow({ where: { projectId: project.id } });
+    expect(scene).toMatchObject({ imageKey: null, videoKey: null, imageStatus: "idle", videoStatus: "idle" });
+    expect((await db.render.findFirstOrThrow({ where: { projectId: project.id } })).outputKey).toBeNull();
+    expect(await db.asset.count({ where: { projectId: project.id } })).toBe(0);
+  });
+
+  it("leaves projects younger than the limit untouched", async () => {
+    const { img, out } = await projectAged(29);
+    await cleanupOldMedia(new Date());
+    expect((await getObject(img)).toString()).toBe("i");
+    expect((await getObject(out)).toString()).toBe("v");
+  });
+});
+
+describe("daysLeftLabel", () => {
+  it("counts down from 30 days", () => {
+    const now = new Date();
+    expect(daysLeftLabel(new Date(now.getTime() - 25 * DAY), now)).toBe("Còn 5 ngày");
+    expect(daysLeftLabel(new Date(now.getTime() - 29.5 * DAY), now)).toBe("Xóa trong hôm nay");
+  });
+});

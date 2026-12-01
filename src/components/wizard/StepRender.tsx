@@ -118,6 +118,7 @@ export function StepRender({ data, refresh }: StepProps) {
               Kết quả <StatusBadge status={latest.status} />
             </div>
             <ErrorText>{latest.error}</ErrorText>
+            {latest.expired && <p className="text-sm text-muted">Video đã quá 30 ngày và đã được xóa. Hãy tạo lại ảnh, video và ghép lại.</p>}
             {latest.videoUrl && <video src={latest.videoUrl} controls playsInline className="mx-auto max-h-[70vh] rounded-lg" />}
             {latest.status === "done" && (
               <>
