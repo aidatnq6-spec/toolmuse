@@ -54,3 +54,12 @@ export function assignClipsToScenes<F extends { name: string }>(
   const sortedScenes = [...scenes].sort((a, b) => a.index - b.index);
   return sortedFiles.slice(0, sortedScenes.length).map((file, i) => ({ file, sceneId: sortedScenes[i].id }));
 }
+
+/** Bulk upload plan: files matched to scenes as `assignClipsToScenes` does, plus how many files had no scene. */
+export function planBulkUpload<F extends { name: string }>(
+  files: F[],
+  scenes: { id: string; index: number }[],
+): { pairs: { file: F; sceneId: string }[]; skipped: number } {
+  const pairs = assignClipsToScenes(files, scenes);
+  return { pairs, skipped: files.length - pairs.length };
+}
