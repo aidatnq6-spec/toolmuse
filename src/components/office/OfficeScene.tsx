@@ -18,7 +18,7 @@ export type OfficeSceneProps = {
   resetSignal: number;
 };
 
-const HOME_CAMERA = new THREE.Vector3(14, 14, 14);
+const HOME_CAMERA = new THREE.Vector3(16, 19, 19);
 const HOME_TARGET = new THREE.Vector3(0, 0, 0);
 const WALL_H = 1.1;
 
@@ -121,7 +121,7 @@ function Room({ room, snapshot, selected, onSelect }: { room: RoomDef } & Office
       </mesh>
       <Walls color={room.color} half={half} />
 
-      <Html position={[0, WALL_H + 1.4, -half]} center distanceFactor={14} zIndexRange={[10, 0]}>
+      <Html position={[0, 0.4, half - 0.7]} center zIndexRange={[40, 30]}>
         <button
           type="button"
           onClick={() => onSelect(room.id)}
@@ -166,7 +166,7 @@ function Room({ room, snapshot, selected, onSelect }: { room: RoomDef } & Office
   );
 }
 
-/** Low walls on three sides; the front stays open so the camera sees in. */
+/** Low walls on the back and left only: the camera looks in from the front-right, so those sides stay open. */
 function Walls({ color, half }: { color: string; half: number }) {
   const wall = (pos: [number, number, number], size: [number, number, number]) => (
     <mesh position={pos}>
@@ -178,7 +178,6 @@ function Walls({ color, half }: { color: string; half: number }) {
     <group>
       {wall([0, WALL_H / 2, -half], [ROOM_SIZE, WALL_H, 0.15])}
       {wall([-half, WALL_H / 2, 0], [0.15, WALL_H, ROOM_SIZE])}
-      {wall([half, WALL_H / 2, 0], [0.15, WALL_H, ROOM_SIZE])}
       {/* Accent strip on the back wall. */}
       <mesh position={[0, WALL_H + 0.03, -half]}>
         <boxGeometry args={[ROOM_SIZE, 0.06, 0.18]} />

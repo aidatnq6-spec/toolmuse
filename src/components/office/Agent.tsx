@@ -19,7 +19,7 @@ export type AgentProps = {
   variant: number;
 };
 
-const HEIGHT = 1.45;
+const HEIGHT = 1.7;
 const WALK_SPEED = 1.6;
 const FADE = 0.4;
 
@@ -28,7 +28,8 @@ export function Agent(props: AgentProps) {
   if (!CHARACTER_URL) return <FallbackAgent {...props} />;
   return (
     <ModelBoundary fallback={<FallbackAgent {...props} />}>
-      <Suspense fallback={<FallbackAgent {...props} />}>
+      {/* No fallback while loading: swapping out its <Html> mid-render upsets React. The robot is ~0.5 MB. */}
+      <Suspense fallback={null}>
         <RobotAgent {...props} url={CHARACTER_URL} />
       </Suspense>
     </ModelBoundary>
@@ -90,6 +91,8 @@ function RobotAgent(props: AgentProps & { url: string }) {
       if (mat.name === "Main") mat.color.set(color);
       mesh.material = mat;
     });
+    // Children's world matrices must be current, or the box is measured in the armature's raw units.
+    model.updateMatrixWorld(true);
     const height = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()).y || 1;
     const arms = ["LowerArmL", "LowerArmR"].map((n) => model.getObjectByName(n)).filter(Boolean) as THREE.Object3D[];
     return { model, scale: HEIGHT / height, arms };
@@ -174,9 +177,9 @@ function FallbackAgent(props: AgentProps) {
 
 function Bubble({ working, label }: { working: boolean; label: string | null }) {
   return (
-    <Html position={[0, HEIGHT + 0.35, 0]} center distanceFactor={12} zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
+    <Html position={[0, HEIGHT + 0.35, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
       <div
-        className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold shadow ${
+        className={`max-w-56 truncate whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold shadow ${
           working ? "bg-accent text-accent-fg" : "bg-card/90 text-muted"
         }`}
       >
