@@ -24,6 +24,8 @@ const schema = z.object({
   /** "mock": scene images/videos made locally from the uploaded photos (script + caption still Gemini).
    *  "offline": like mock, and the script + caption come from local templates too (no Google call at all). */
   MEDIA_MODE: z.enum(["google", "mock", "offline"]).default("google"),
+  /** Comma-separated emails allowed into /quan-tri (case-insensitive). Empty: nobody. */
+  ADMIN_EMAILS: z.string().default(""),
 });
 
 export type Env = z.infer<typeof schema>;

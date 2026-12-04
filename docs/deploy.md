@@ -42,6 +42,7 @@ VIDEO_MODEL=gemini-omni-1.2-flash   # Gemini Omni (Veo đã bị Google tắt tr
 GEMINI_TTS_MODEL=...
 AUDIO_MODE=veo        # veo = tiếng nói do mô hình video tự tạo; tts = lồng giọng riêng
 SCENE_SECONDS=8       # 3–15 giây (giới hạn của Gemini Omni)
+ADMIN_EMAILS=email-cua-anh@gmail.com   # ai được vào Văn phòng 3D /quan-tri/van-phong (cách nhau dấu phẩy)
 ```
 
 Chạy:
