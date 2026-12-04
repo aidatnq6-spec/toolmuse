@@ -12,10 +12,11 @@ export const POST = (req: Request, { params }: Ctx) =>
   withUser(req, async (user) => {
     const project = await getOwnedProject(user.id, (await params).id);
     if (!project) return notFound();
-    if (!ProjectConfigSchema.safeParse(project.config).success) return jsonError("Hãy hoàn tất phần cấu hình trước", 400);
+    const config = ProjectConfigSchema.safeParse(project.config);
+    if (!config.success) return jsonError("Hãy hoàn tất phần cấu hình trước", 400);
 
     const assets = await db.asset.findMany({ where: { projectId: project.id }, select: { kind: true } });
-    const inputError = checkInputs(assets);
+    const inputError = checkInputs(config.data, assets);
     if (inputError) return jsonError(inputError, 400);
 
     const noKey = await requireApiKey(user.id);

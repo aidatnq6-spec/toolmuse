@@ -40,8 +40,14 @@ describe("normalizeImage", () => {
 });
 
 describe("checkInputs", () => {
-  it("requires at least one product image", () => {
-    expect(checkInputs([{ kind: "character" }])).toBe("Cần ít nhất 1 ảnh sản phẩm");
-    expect(checkInputs([{ kind: "product" }])).toBeNull();
+  const c = (productName: string, idea: string, templateId = "review") => ({ productName, idea, templateId });
+  it("needs an idea or a product", () => {
+    expect(checkInputs(c("", ""), [{ kind: "character" }])).toBe("Nhập ý tưởng hoặc tải ít nhất 1 ảnh sản phẩm");
+    expect(checkInputs(c("", ""), [{ kind: "product" }])).toBeNull();
+    expect(checkInputs(c("Váy", ""), [])).toBeNull();
+  });
+  it("allows an idea without a product only on the idea template", () => {
+    expect(checkInputs(c("", "cô gái dắt mèo", "y_tuong"), [])).toBeNull();
+    expect(checkInputs(c("", "cô gái dắt mèo", "review"), [])).toBe("Mẫu kịch bản này cần tên hoặc ảnh sản phẩm — hãy chọn “Ý tưởng tự do”");
   });
 });

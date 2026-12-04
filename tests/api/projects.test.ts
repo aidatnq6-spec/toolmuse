@@ -64,7 +64,7 @@ describe("projects API", () => {
     expect((await db.project.findUniqueOrThrow({ where: { id } })).config).toEqual({ productName: "A", sceneCount: 3 });
     expect((await putConfig(draftReq({ sceneCount: 99 }), ctx({ id }))).status).toBe(400);
     // A half-typed form: the valid field is kept, the invalid one is reported.
-    const mixed = await putConfig(draftReq({ productName: "", sceneCount: 5 }), ctx({ id }));
+    const mixed = await putConfig(draftReq({ productName: "x".repeat(301), sceneCount: 5 }), ctx({ id }));
     expect(mixed.status).toBe(200);
     expect((await mixed.json()).invalid).toEqual(["productName"]);
     expect((await db.project.findUniqueOrThrow({ where: { id } })).config).toMatchObject({ productName: "A", sceneCount: 5 });
