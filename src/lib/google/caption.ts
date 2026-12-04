@@ -8,6 +8,7 @@ import { parseModelList, withModelFallback } from "@/lib/google/fallback";
 import { dateContext, upcomingTetYear, vnYear } from "@/lib/project/dates";
 import { offlineCaption } from "@/lib/project/offline";
 import type { ScriptScene } from "@/lib/google/script";
+import { legacyCtx, productCtx, promptMode, type ProductCtx } from "@/lib/project/product";
 
 export { upcomingTetYear };
 
@@ -53,14 +54,30 @@ export function fixHashtagYears(tags: string[], now = new Date()): string[] {
   );
 }
 
-export function buildCaptionPrompt(config: ProjectConfig, scenes: ScriptScene[], now = new Date()): string {
+export function buildCaptionPrompt(config: ProjectConfig, scenes: ScriptScene[], now = new Date(), p: ProductCtx = legacyCtx(config)): string {
+  const mode = promptMode(config.templateId, p);
+  const lines = `Lời thoại video: ${scenes.map((s) => s.dialogue).filter(Boolean).join(" ") || "(không có lời thoại)"}`;
+  if (mode !== "sales") {
+    // Content for views: a curiosity caption; with a product only a light pointer to the shop link.
+    return [
+      "Viết caption đăng TikTok/Facebook bằng tiếng Việt cho video ngắn dưới đây.",
+      `${dateContext(now)} Hashtag hoặc caption có năm thì phải dùng đúng năm này, không dùng năm đã qua.`,
+      config.idea ? `Ý tưởng video: ${config.idea}` : "",
+      "Caption tối đa 300 ký tự, gây tò mò, hợp nội dung, không dùng hashtag trong caption.",
+      mode === "soft" ? "Kết bằng một câu nhẹ mời xem món hàng, ví dụ “link ở giỏ hàng/bio”." : "",
+      "Thêm 5 đến 10 hashtag liên quan (không dấu cách).",
+      lines,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
   return [
     "Viết caption đăng TikTok bằng tiếng Việt cho video bán hàng dưới đây.",
     `${dateContext(now)} Hashtag hoặc caption có năm thì phải dùng đúng năm này, không dùng năm đã qua.`,
-    `Sản phẩm: ${config.productName}. Bắt buộc nhắc tên sản phẩm.`,
+    `Sản phẩm: ${p.name.trim() || config.productName}. Bắt buộc nhắc tên sản phẩm.`,
     "Caption tối đa 300 ký tự, giọng thân thiện, có lời kêu gọi mua hàng, không dùng hashtag trong caption.",
     "Thêm 5 đến 10 hashtag liên quan (không dấu cách).",
-    `Lời thoại video: ${scenes.map((s) => s.dialogue).filter(Boolean).join(" ") || "(không có lời thoại)"}`,
+    lines,
   ].join("\n");
 }
 
@@ -70,8 +87,9 @@ export async function generateCaption(
   ai: GoogleGenAI,
   config: ProjectConfig,
   scenes: ScriptScene[],
+  product: ProductCtx = legacyCtx(config),
 ): Promise<{ caption: string; hashtags: string[] }> {
-  const prompt = buildCaptionPrompt(config, scenes);
+  const prompt = buildCaptionPrompt(config, scenes, new Date(), product);
 
   let res;
   try {
@@ -102,10 +120,10 @@ export async function generateCaption(
 export async function captionRender(ai: GoogleGenAI, renderId: string): Promise<{ caption: string; hashtags: string[] }> {
   const render = await db.render.findUniqueOrThrow({
     where: { id: renderId },
-    include: { project: { include: { scenes: { orderBy: { index: "asc" } } } } },
+    include: { project: { include: { scenes: { orderBy: { index: "asc" } }, assets: { select: { kind: true } } } } },
   });
   const config = ProjectConfigSchema.parse(render.project.config);
-  const result = env.MEDIA_MODE === "offline" ? offlineCaption(config) : await generateCaption(ai, config, render.project.scenes);
+  const result = env.MEDIA_MODE === "offline" ? offlineCaption(config) : await generateCaption(ai, config, render.project.scenes, productCtx(config, render.project.assets));
   await db.render.update({ where: { id: renderId }, data: result });
   return result;
 }

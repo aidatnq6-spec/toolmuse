@@ -3,7 +3,7 @@ import { stepState } from "@/lib/project/step-state";
 import type { ProjectStatusDTO, SceneDTO, StepStatus } from "@/lib/project/status";
 
 const scene = (i: number, imageStatus: StepStatus, videoStatus: StepStatus): SceneDTO => ({
-  id: `s${i}`, index: i, title: "", hasProduct: true, muteOnMerge: false, flowPrompt: null,
+  id: `s${i}`, index: i, title: "", hasProduct: true, muteOnMerge: false, flowPrompt: null, flowImagePrompt: null,
   description: "d", camera: "c", action: "a", dialogue: "x", imageStatus, videoStatus,
 });
 

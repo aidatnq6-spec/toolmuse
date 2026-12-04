@@ -2,6 +2,7 @@ import type { GoogleGenAI } from "@google/genai";
 import { env } from "@/lib/env";
 import type { ProjectConfig } from "@/lib/project/options";
 import { buildVideoPrompt } from "@/lib/project/prompts";
+import type { ProductCtx } from "@/lib/project/product";
 import { MSG, UserError, mapGoogleError } from "@/lib/google/errors";
 import { parseModelList, withModelFallback } from "@/lib/google/fallback";
 import type { ScriptScene } from "@/lib/google/script";
@@ -16,6 +17,7 @@ export type VideoOpts = {
   timeoutMs?: number;
   fetchBytes?: (url: string, apiKey: string) => Promise<Buffer>;
   globalStyle?: string;
+  product?: ProductCtx;
 };
 
 export const filesDownloadUrl = (fileId: string) =>
@@ -61,7 +63,7 @@ export async function generateSceneVideo(
           model,
           input: [
             { type: "image", data: image.toString("base64"), mime_type: "image/png" },
-            { type: "text", text: buildVideoPrompt(scene, config, env.AUDIO_MODE, opts.globalStyle) },
+            { type: "text", text: buildVideoPrompt(scene, config, env.AUDIO_MODE, opts.globalStyle, opts.product) },
           ],
           response_format: { type: "video", aspect_ratio: config.aspectRatio, duration: `${env.SCENE_SECONDS}s`, resolution: "720p" },
         } as never,

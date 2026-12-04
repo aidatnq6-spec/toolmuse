@@ -2,6 +2,7 @@ import type { GoogleGenAI } from "@google/genai";
 import { env } from "@/lib/env";
 import type { ProjectConfig } from "@/lib/project/options";
 import { buildImagePrompt } from "@/lib/project/prompts";
+import type { ProductCtx } from "@/lib/project/product";
 import { MSG, UserError, mapGoogleError } from "@/lib/google/errors";
 import { parseModelList, withModelFallback } from "@/lib/google/fallback";
 import type { ScriptScene } from "@/lib/google/script";
@@ -17,6 +18,7 @@ export async function generateSceneImage(
   scene: ScriptScene & { hasProduct?: boolean },
   config: ProjectConfig,
   globalStyle = "",
+  product?: ProductCtx,
 ): Promise<Buffer> {
   const photos = scene.hasProduct === false ? refs.character : [...refs.character, ...refs.product];
   let res;
@@ -28,7 +30,7 @@ export async function generateSceneImage(
           role: "user",
           parts: [
             ...photos.map((b) => ({ inlineData: { mimeType: "image/jpeg", data: b.toString("base64") } })),
-            { text: buildImagePrompt(scene, config, globalStyle) },
+            { text: buildImagePrompt(scene, config, globalStyle, product) },
           ],
         },
       ],

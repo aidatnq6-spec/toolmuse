@@ -10,12 +10,12 @@ import { loadProjectContext } from "@/worker/handlers/context";
 
 export async function handleScript(job: Job, ctx: HandlerCtx): Promise<void> {
   try {
-    const { config, refs } = await loadProjectContext(job.projectId);
+    const { config, refs, product } = await loadProjectContext(job.projectId);
     const template = getTemplate(config.templateId)!;
     const { globalStyle, scenes } =
       env.MEDIA_MODE === "offline"
         ? offlineScript(config)
-        : await generateScript(googleClient(ctx.apiKey), config, template, [...refs.character, ...refs.product]);
+        : await generateScript(googleClient(ctx.apiKey), config, template, [...refs.character, ...refs.product], product);
 
     await db.$transaction([
       db.scene.deleteMany({ where: { projectId: job.projectId } }),
