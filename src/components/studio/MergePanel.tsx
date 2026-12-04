@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, ErrorText, Segmented, Spinner, StatusBadge, api, inputClass, jsonInit } from "@/components/ui";
 import type { StudioProps } from "@/components/studio/Studio";
+import type { RenderDTO } from "@/lib/project/status";
 
 type Settings = {
   trimSilence: boolean;
@@ -195,6 +196,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
             </div>
           )}
           {latest?.expired && <p className="text-xs text-muted">Video đã quá 30 ngày và đã được xóa. Hãy ghép lại.</p>}
+          {latest?.status === "done" && !latest.expired && <ReviewBox render={latest} refresh={refresh} />}
         </div>
       </section>
 
@@ -230,6 +232,75 @@ export function MergePanel({ data, refresh }: StudioProps) {
           )}
         </div>
       </section>
+    </div>
+  );
+}
+
+const REVIEW = {
+  pending: { label: "Chờ duyệt", cls: "bg-accent/15 text-accent" },
+  approved: { label: "Đã duyệt — sẵn sàng đăng", cls: "bg-ok/20 text-ok" },
+  changes_requested: { label: "Cần sửa", cls: "bg-red-400/15 text-red-300" },
+} as const;
+
+/** Sign-off before posting: approve, or send the video back with a note on what to fix. */
+function ReviewBox({ render, refresh }: { render: RenderDTO; refresh: () => Promise<void> }) {
+  const { status, note, reviewedAt } = render.review;
+  const [text, setText] = useState(note ?? "");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  useEffect(() => setText(note ?? ""), [render.id, note]);
+
+  async function review(next: RenderDTO["review"]["status"]) {
+    setBusy(next);
+    setError(undefined);
+    try {
+      await api(`/api/renders/${render.id}/review`, jsonInit("PUT", { status: next, note: next === "pending" ? undefined : text }));
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const when = reviewedAt ? new Date(reviewedAt).toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : null;
+  return (
+    <div className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card-2 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted">Duyệt trước khi đăng</span>
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${REVIEW[status].cls}`}>{REVIEW[status].label}</span>
+      </div>
+      {status === "pending" ? (
+        <>
+          <textarea
+            className={`${inputClass} text-xs`}
+            rows={2}
+            maxLength={1000}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Ghi chú (bắt buộc khi yêu cầu sửa), ví dụ: cảnh 3 bị nuốt chữ, logo che mặt…"
+          />
+          <div className="flex gap-2">
+            <Button variant="ok" className="flex-1" busy={busy === "approved"} disabled={!!busy} onClick={() => review("approved")}>
+              ✓ Duyệt
+            </Button>
+            <Button variant="secondary" className="flex-1" busy={busy === "changes_requested"} disabled={!!busy || !text.trim()} onClick={() => review("changes_requested")}>
+              Yêu cầu sửa
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          {note && <p className="whitespace-pre-wrap text-xs">{note}</p>}
+          <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+            <span>{when}</span>
+            <button className="underline hover:text-accent disabled:opacity-40" disabled={!!busy} onClick={() => review("pending")}>
+              Duyệt lại
+            </button>
+          </div>
+        </>
+      )}
+      <ErrorText>{error}</ErrorText>
     </div>
   );
 }

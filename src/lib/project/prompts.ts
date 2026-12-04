@@ -1,6 +1,7 @@
 import { env } from "@/lib/env";
 import { HOOKS, getVoicePreset, type ProjectConfig, type Template } from "@/lib/project/options";
 import { dateContext } from "@/lib/project/dates";
+import { speechBudget } from "@/lib/project/speech";
 
 export const FIXED_CONSTRAINT = "Giữ nguyên nhân vật, bối cảnh, sản phẩm. Không tự ý thay đổi. Không làm biến dạng.";
 
@@ -17,8 +18,8 @@ export function voiceLabel(c: Pick<ProjectConfig, "voice" | "region"> & { voiceP
   return preset ? `${base} – ${preset.label}: ${preset.style}` : base;
 }
 
-/** Rough Vietnamese speaking budget: ~3.5 syllables/second at normal speed, 85% fill. */
-export const maxSyllables = (rate: number) => Math.round(env.SCENE_SECONDS * 3.5 * rate * 0.85);
+/** Rough Vietnamese speaking budget for one scene (see speech.ts). */
+export const maxSyllables = (rate: number) => speechBudget(env.SCENE_SECONDS, rate);
 
 const orientation = (c: Pick<ProjectConfig, "aspectRatio">) => (c.aspectRatio === "16:9" ? "ngang 16:9" : "dọc 9:16");
 

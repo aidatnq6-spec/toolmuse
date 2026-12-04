@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { buildFlowPrompt } from "@/lib/project/flow";
+import { speechBudget } from "@/lib/project/speech";
 import { signedUrl } from "@/lib/storage";
 import { ProjectConfigSchema, estimateVideoCost, upgradeConfig, type ProjectConfig } from "@/lib/project/options";
 
@@ -36,6 +37,8 @@ export type RenderDTO = {
   progress: number;
   progressText?: string;
   expired: boolean;
+  /** Sign-off before posting (only shown once the render is done). */
+  review: { status: "pending" | "approved" | "changes_requested"; note: string | null; reviewedAt: string | null };
   createdAt: string;
 };
 
@@ -46,6 +49,8 @@ export type ProjectStatusDTO = {
   renders: RenderDTO[];
   scriptJob: { status: StepStatus; error?: string } | null;
   costEstimate: { seconds: number; note: string } | null;
+  /** Most syllables a scene's line may have before its end gets swallowed; null when the video has no dialogue. */
+  speechBudget: number | null;
   /** Test mode: scene images/videos are made locally, not by Google. */
   mockMedia: boolean;
   mediaMode: "google" | "mock" | "offline";
@@ -107,11 +112,13 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
         progress: r.progress,
         progressText: r.progressText ?? undefined,
         expired: r.status === "done" && !r.outputKey,
+        review: { status: r.reviewStatus, note: r.reviewNote, reviewedAt: r.reviewedAt?.toISOString() ?? null },
         createdAt: r.createdAt.toISOString(),
       })),
     ),
     scriptJob: project.jobs[0] ? { status: project.jobs[0].status, error: project.jobs[0].error ?? undefined } : null,
     costEstimate: parsed.success ? estimateVideoCost(parsed.data) : null,
+    speechBudget: config.dialogue === false ? null : speechBudget(env.SCENE_SECONDS, config.speechRate ?? 1),
     mockMedia: env.MEDIA_MODE !== "google",
     mediaMode: env.MEDIA_MODE,
   };

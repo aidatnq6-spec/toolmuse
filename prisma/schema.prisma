@@ -135,7 +135,17 @@ model Render {
   caption      String?
   hashtags     String[]
   error        String?
+  /// Sign-off before posting; only meaningful once status is done. A new render starts pending again.
+  reviewStatus ReviewStatus @default(pending)
+  reviewNote   String?
+  reviewedAt   DateTime?
   createdAt    DateTime   @default(now())
+}
+
+enum ReviewStatus {
+  pending
+  approved
+  changes_requested
 }
 
 model Job {

@@ -77,3 +77,47 @@ describe("generateScript v2", () => {
     expect(out.scenes[0].title).toBe("Tiêu đề 1");
   });
 });
+
+describe("generateScript keeps lines inside the clip", () => {
+  const long = (n: number) => Array.from({ length: n }, () => "chữ").join(" ");
+
+  it("asks once to shorten only the lines that are too long, and uses the shorter lines", async () => {
+    const { maxSyllables } = await import("@/lib/project/prompts");
+    const budget = maxSyllables(1);
+    const scenes = [1, 2, 3, 4].map((i) => ({ ...scene(i), dialogue: i % 2 ? long(budget + 5) : "ngắn thôi" }));
+    const generateContent = vi
+      .fn()
+      .mockResolvedValueOnce({ text: JSON.stringify({ scenes }) })
+      .mockResolvedValueOnce({ text: JSON.stringify(["gọn một", "gọn ba"]) });
+    const ai = { models: { generateContent } } as unknown as GoogleGenAI;
+
+    const out = await generateScript(ai, config, template, refs);
+    expect(generateContent).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(generateContent.mock.calls[1][0].contents)).toContain(`tối đa ${budget} âm tiết`);
+    expect(out.scenes.map((s) => s.dialogue)).toEqual(["gọn một", "ngắn thôi", "gọn ba", "ngắn thôi"]);
+  });
+
+  it("keeps the original lines when shortening fails", async () => {
+    const { maxSyllables } = await import("@/lib/project/prompts");
+    const line = long(maxSyllables(1) + 5);
+    const scenes = [1, 2, 3, 4].map((i) => ({ ...scene(i), dialogue: line }));
+    const generateContent = vi.fn().mockResolvedValueOnce({ text: JSON.stringify({ scenes }) }).mockRejectedValueOnce(new Error("boom"));
+    const ai = { models: { generateContent } } as unknown as GoogleGenAI;
+    const out = await generateScript(ai, config, template, refs);
+    expect(out.scenes.every((s) => s.dialogue === line)).toBe(true);
+  });
+
+  it("never rewrites a verbatim script", async () => {
+    const { maxSyllables } = await import("@/lib/project/prompts");
+    const scenes = [1, 2, 3, 4].map((i) => ({ ...scene(i), dialogue: long(maxSyllables(1) + 5) }));
+    const { ai, generateContent } = fakeAi({ text: JSON.stringify({ scenes }) });
+    await generateScript(ai, { ...config, speechMode: "nguyen_van", verbatimScript: "Câu một. Câu hai." }, template, refs);
+    expect(generateContent).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes no extra call when every line fits", async () => {
+    const { ai, generateContent } = fakeAi({ text: JSON.stringify({ scenes: [1, 2, 3, 4].map(scene) }) });
+    await generateScript(ai, config, template, refs);
+    expect(generateContent).toHaveBeenCalledTimes(1);
+  });
+});

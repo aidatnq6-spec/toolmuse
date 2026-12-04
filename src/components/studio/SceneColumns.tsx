@@ -4,6 +4,7 @@ import type { SceneDTO } from "@/lib/project/status";
 import { Button, ErrorText, Spinner, StatusBadge, api, inputClass, jsonInit } from "@/components/ui";
 import type { StudioProps } from "@/components/studio/Studio";
 import { assignClipsToScenes } from "@/lib/project/flow";
+import { countSyllables } from "@/lib/project/speech";
 
 const FLOW_URL = "https://labs.google/fx/tools/flow";
 
@@ -195,6 +196,7 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
       </div>
       <textarea className={`${inputClass} text-xs`} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} onBlur={saveText} aria-label="Mô tả cảnh" />
       <textarea className={`${inputClass} text-xs`} rows={3} value={dialogue} placeholder="Lời thoại" onChange={(e) => setDialogue(e.target.value)} onBlur={saveText} aria-label="Lời thoại" />
+      {data.speechBudget !== null && dialogue.trim() && <SyllableMeter text={dialogue} budget={data.speechBudget} />}
       {scene.flowPrompt && (
         <button
           type="button"
@@ -261,5 +263,16 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
       </div>
       <ErrorText>{error ?? scene.error}</ErrorText>
     </article>
+  );
+}
+
+/** "18/24 âm tiết" under a line; red with a hint once the line is too long for the clip. */
+function SyllableMeter({ text, budget }: { text: string; budget: number }) {
+  const n = countSyllables(text);
+  const over = n > budget;
+  return (
+    <p className={`-mt-1 text-[11px] ${over ? "font-semibold text-red-400" : "text-muted"}`} title="Lời dài quá thời lượng cảnh sẽ bị nuốt chữ ở cuối">
+      {n}/{budget} âm tiết{over ? ` · dài quá, dễ bị nuốt chữ — bớt ${n - budget} chữ` : ""}
+    </p>
   );
 }
