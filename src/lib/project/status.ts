@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
-import { buildFlowPrompt } from "@/lib/project/flow";
+import { buildFlowImagePrompt, buildFlowPrompt } from "@/lib/project/flow";
+import { hasProduct, productCtx } from "@/lib/project/product";
 import { speechBudget } from "@/lib/project/speech";
 import { signedUrl } from "@/lib/storage";
 import { ProjectConfigSchema, estimateVideoCost, upgradeConfig, type ProjectConfig } from "@/lib/project/options";
@@ -15,6 +16,8 @@ export type SceneDTO = {
   muteOnMerge: boolean;
   /** Ready-to-paste prompt for making this scene's clip by hand in Google Flow (null until the config is complete). */
   flowPrompt: string | null;
+  /** Prompt for making this scene's still image in Google Flow. */
+  flowImagePrompt: string | null;
   description: string;
   camera: string;
   action: string;
@@ -43,7 +46,7 @@ export type RenderDTO = {
 };
 
 export type ProjectStatusDTO = {
-  project: { id: string; title: string; status: string; config: Partial<ProjectConfig>; configValid: boolean; globalStyle: string };
+  project: { id: string; title: string; status: string; config: Partial<ProjectConfig>; configValid: boolean; globalStyle: string; /** Name or product photo; per-scene "Có sản phẩm" only matters when true. */ hasProduct: boolean };
   assets: { id: string; kind: "character" | "product" | "music" | "logo"; order: number; url: string }[];
   scenes: SceneDTO[];
   renders: RenderDTO[];
@@ -75,9 +78,10 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
   const parsed = ProjectConfigSchema.safeParse(project.config);
   // Upgraded (v1 → v2) so the Studio sidebar starts from the voice the project really uses.
   const config = (upgradeConfig(project.config ?? {}) ?? {}) as Partial<ProjectConfig>;
+  const product = parsed.success ? productCtx(parsed.data, project.assets) : null;
 
   return {
-    project: { id: project.id, title: project.title, status: project.status, config, configValid: parsed.success, globalStyle: project.globalStyle },
+    project: { id: project.id, title: project.title, status: project.status, config, configValid: parsed.success, globalStyle: project.globalStyle, hasProduct: hasProduct(productCtx({ productName: config.productName ?? "" }, project.assets)) },
     assets: await Promise.all(
       project.assets.map(async (a) => ({ id: a.id, kind: a.kind, order: a.order, url: (await url(a.storageKey))! })),
     ),
@@ -88,7 +92,8 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
         title: s.title,
         hasProduct: s.hasProduct,
         muteOnMerge: s.muteOnMerge,
-        flowPrompt: parsed.success ? buildFlowPrompt(s, parsed.data, project.globalStyle, env.SCENE_SECONDS) : null,
+        flowPrompt: parsed.success ? buildFlowPrompt(s, parsed.data, project.globalStyle, env.SCENE_SECONDS, product!) : null,
+        flowImagePrompt: parsed.success ? buildFlowImagePrompt(s, parsed.data, project.globalStyle, product!) : null,
         description: s.description,
         camera: s.camera,
         action: s.action,

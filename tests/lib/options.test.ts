@@ -17,6 +17,10 @@ const base = {
 };
 
 describe("ProjectConfigSchema", () => {
+  it("accepts an empty product name", () => {
+    expect(ProjectConfigSchema.parse({ ...base, productName: "" }).productName).toBe("");
+  });
+
   it("accepts a valid config", () => {
     expect(ProjectConfigSchema.parse(base).sceneCount).toBe(4);
   });
@@ -35,8 +39,9 @@ describe("ProjectConfigSchema", () => {
 });
 
 describe("templates", () => {
-  it("ships the five spec templates", () => {
-    expect(getTemplates().map((t) => t.id)).toEqual(["review", "dap_hop", "truoc_sau", "ke_chuyen", "pov_dung_thu"]);
+  it("ships the five spec templates plus the idea template", () => {
+    expect(getTemplates().map((t) => t.id)).toEqual(["review", "dap_hop", "truoc_sau", "ke_chuyen", "pov_dung_thu", "y_tuong"]);
+    expect(getTemplate("y_tuong")?.name).toBe("Ý tưởng tự do");
     expect(getTemplate("review")?.name).toBe("Review sản phẩm");
   });
 });

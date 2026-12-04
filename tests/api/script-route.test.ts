@@ -6,7 +6,7 @@ import { stopQueue } from "@/lib/jobs/queue";
 import { resetDb } from "../helpers/db";
 import { ctx } from "../helpers/auth";
 import { startFakeS3 } from "../helpers/s3";
-import { seedProject, seedScenes } from "../helpers/fixtures";
+import { seedProject, seedScenes, validConfig } from "../helpers/fixtures";
 
 let stop: () => Promise<void>;
 beforeAll(async () => {
@@ -27,11 +27,30 @@ const req = (method: string, cookie: string, body?: unknown) =>
   });
 
 describe("POST /api/projects/[id]/script", () => {
-  it("refuses to start without a product image", async () => {
+  it("refuses to start with neither an idea nor a product", async () => {
     const { user, project } = await seedProject({ withAssets: false });
+    await db.project.update({ where: { id: project.id }, data: { config: { ...validConfig, productName: "" } } });
     const res = await POST(req("POST", await cookieFor(user.id)), ctx({ id: project.id }));
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe("Cần ít nhất 1 ảnh sản phẩm");
+    expect((await res.json()).error).toBe("Nhập ý tưởng hoặc tải ít nhất 1 ảnh sản phẩm");
+  });
+
+  it("starts an idea-only project on the idea template", async () => {
+    const { user, project } = await seedProject({ withAssets: false });
+    await db.project.update({ where: { id: project.id }, data: { config: { ...validConfig, productName: "", idea: "cô gái dắt mèo", templateId: "y_tuong" } } });
+    const res = await POST(req("POST", await cookieFor(user.id)), ctx({ id: project.id }));
+    expect(res.status).toBe(200);
+    expect(await db.job.count({ where: { projectId: project.id, type: "script" } })).toBe(1);
+  });
+
+  it("refuses a sales template without a product and keeps the template", async () => {
+    const { user, project } = await seedProject({ withAssets: false });
+    await db.project.update({ where: { id: project.id }, data: { config: { ...validConfig, productName: "", idea: "cô gái dắt mèo" } } });
+    const res = await POST(req("POST", await cookieFor(user.id)), ctx({ id: project.id }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Mẫu kịch bản này cần tên hoặc ảnh sản phẩm — hãy chọn “Ý tưởng tự do”");
+    const saved = await db.project.findUniqueOrThrow({ where: { id: project.id } });
+    expect((saved.config as { templateId: string }).templateId).toBe("review");
   });
 
   it("refuses to start with an incomplete config", async () => {

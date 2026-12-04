@@ -6,6 +6,7 @@ import { ErrorText, Segmented, SelectField, api, inputClass, jsonInit } from "@/
 import { ImageSlots } from "@/components/studio/ImageSlots";
 import { StepButtons } from "@/components/studio/StepButtons";
 import type { StudioProps } from "@/components/studio/Studio";
+import { IDEA_TEMPLATE_ID, hasProduct, productCtx } from "@/lib/project/product";
 
 type Cfg = Omit<ProjectConfig, "verbatimScript"> & { verbatimScript: string };
 
@@ -48,6 +49,8 @@ export function Sidebar({
   const [presets, setPresets] = useState<Preset[]>([]);
   const first = useRef(true);
 
+  // Sales templates and the price hook need a product; without one only the idea template fits (never switched silently).
+  const noProduct = !hasProduct(productCtx(cfg, data.assets));
   const set = <K extends keyof Cfg>(k: K, v: Cfg[K]) => {
     setInvalidField(null);
     setCfg((c) => ({ ...c, [k]: v }));
@@ -147,7 +150,13 @@ export function Sidebar({
 
         <section className="space-y-2">
           <h3 className="section-title">Kiểu video</h3>
-          <SelectField label="Mẫu kịch bản" value={cfg.templateId} options={getTemplates().map((t) => [t.id, t.name] as const)} onChange={(v) => set("templateId", v)} />
+          <SelectField
+            label="Mẫu kịch bản"
+            value={cfg.templateId}
+            options={getTemplates().map((t) => [t.id, noProduct && t.id !== IDEA_TEMPLATE_ID ? `${t.name} — cần tên hoặc ảnh sản phẩm` : t.name] as const)}
+            disabled={(v) => noProduct && v !== IDEA_TEMPLATE_ID}
+            onChange={(v) => set("templateId", v)}
+          />
           <Segmented value={cfg.faceMode} options={[["lo_mat", "Lộ mặt"], ["pov", "POV"]]} onChange={(v) => set("faceMode", v)} />
           <SelectField label="Phong cách hình ảnh" value={cfg.visualStyle} options={VISUAL_STYLES.map((s) => [s, s] as const)} onChange={(v) => set("visualStyle", v)} />
           <SelectField label="Biểu cảm / thần thái" value={cfg.mood} options={MOODS.map((s) => [s, s] as const)} onChange={(v) => set("mood", v)} />
@@ -165,7 +174,7 @@ export function Sidebar({
             />
           </div>
           <div id="f-productName" className={ring("productName")}>
-            <input className={`${inputClass} w-full`} value={cfg.productName} placeholder="Tên sản phẩm (dán từ shop)" onChange={(e) => set("productName", e.target.value)} />
+            <input className={`${inputClass} w-full`} value={cfg.productName} placeholder="Tên sản phẩm (tuỳ chọn, dán từ shop)" onChange={(e) => set("productName", e.target.value)} />
           </div>
         </section>
 
@@ -179,7 +188,12 @@ export function Sidebar({
               <p className="pt-1 text-[11px] font-bold uppercase tracking-wider text-muted">Nâng cao · nhanh · tự chọn · nguyên văn</p>
               <p className="text-xs text-muted">Tốc độ nói</p>
               <Segmented size="sm" value={cfg.speechRate} options={[[0.8, "Chậm rãi"], [1, "Vừa"], [1.2, "Nhanh"], [1.4, "Rất nhanh"]]} onChange={(v) => set("speechRate", v)} />
-              <SelectField label="Kiểu mở đầu (hook cảnh 1)" value={cfg.hook} options={Object.entries(HOOKS) as [Cfg["hook"], string][]} onChange={(v) => set("hook", v)} />
+              <SelectField
+                label="Kiểu mở đầu (hook cảnh 1)"
+                value={cfg.hook}
+                options={(Object.entries(HOOKS) as [Cfg["hook"], string][]).filter(([k]) => !noProduct || k !== "gia_soc" || cfg.hook === "gia_soc")}
+                onChange={(v) => set("hook", v)}
+              />
               <p className="text-xs text-muted">Cách nói</p>
               <Segmented size="sm" value={cfg.speechMode} options={[["tu_nhien", "Tự nhiên"], ["long_tieng", "Lồng tiếng"], ["nguyen_van", "Nguyên văn"]]} onChange={(v) => set("speechMode", v)} />
               <p className="text-[11px] leading-snug text-muted">

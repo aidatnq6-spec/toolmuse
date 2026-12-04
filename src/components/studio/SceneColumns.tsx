@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { SceneDTO } from "@/lib/project/status";
 import { Button, ErrorText, Spinner, StatusBadge, api, inputClass, jsonInit } from "@/components/ui";
 import type { StudioProps } from "@/components/studio/Studio";
-import { assignClipsToScenes } from "@/lib/project/flow";
+import { joinFlowPrompts, planBulkUpload } from "@/lib/project/flow";
 import { countSyllables } from "@/lib/project/speech";
 
 const FLOW_URL = "https://labs.google/fx/tools/flow";
@@ -47,37 +47,58 @@ export function SceneColumns(props: StudioProps) {
   );
 }
 
-/** Manual Google Flow workflow: open Flow, then drop all downloaded clips at once. */
+/** Manual Google Flow workflow: copy every prompt at once, open Flow, then drop all downloaded images or clips. */
 function FlowBar({ data, refresh }: StudioProps) {
   const [status, setStatus] = useState<string>();
-  async function uploadAll(files: File[]) {
-    const plan = assignClipsToScenes(files, data.scenes);
+  async function uploadAll(files: File[], kind: "image" | "video") {
+    const what = kind === "image" ? "ảnh" : "clip";
+    const { pairs, skipped } = planBulkUpload(files, data.scenes);
     let ok = 0;
-    for (const [i, { file, sceneId }] of plan.entries()) {
-      setStatus(`Đang tải clip ${i + 1}/${plan.length}: ${file.name}…`);
+    let failed: string | undefined;
+    for (const [i, { file, sceneId }] of pairs.entries()) {
+      setStatus(`Đang tải ${what} ${i + 1}/${pairs.length}: ${file.name}…`);
       const form = new FormData();
-      form.set("kind", "video");
+      form.set("kind", kind);
       form.set("file", file);
       try {
         await api(`/api/scenes/${sceneId}/upload`, { method: "POST", body: form });
         ok++;
       } catch (e) {
-        setStatus(`Clip ${file.name}: ${(e as Error).message}`);
+        failed = `${file.name}: ${(e as Error).message}`;
       }
     }
     await refresh();
-    setStatus(`Đã gắn ${ok}/${plan.length} clip vào các cảnh theo thứ tự tên file.`);
+    setStatus(
+      `Đã tải ${ok}/${pairs.length} ${what} vào các cảnh theo thứ tự tên file${skipped ? `, bỏ qua ${skipped} ${what} thừa` : ""}.${failed ? ` Lỗi ${failed}` : ""}`,
+    );
   }
+  async function copyAll(kind: "image" | "video") {
+    const text = joinFlowPrompts(data.scenes.map((s) => (kind === "image" ? s.flowImagePrompt : s.flowPrompt)));
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    setStatus(`Đã chép prompt ${kind === "image" ? "ảnh" : "video"} của ${data.scenes.length} cảnh.`);
+  }
+  const chip = "rounded-md border border-border px-2 py-1 hover:border-accent hover:text-accent";
   return (
     <section className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
-      <span className="font-semibold text-accent">Làm clip bằng Google Flow (gói AI Pro):</span>
-      <span className="text-muted">bấm “Prompt Flow” ở từng cảnh → dán vào Flow → tải clip về → kéo thả tất cả clip vào đây.</span>
-      <a href={FLOW_URL} target="_blank" rel="noreferrer" className="rounded-md border border-border px-2 py-1 hover:border-accent hover:text-accent">
+      <span className="font-semibold text-accent">Làm ảnh và clip bằng Google Flow (gói AI Pro):</span>
+      <span className="text-muted">chép prompt → dán vào Flow → tải ảnh/clip về → kéo thả tất cả vào đây (xếp theo thứ tự tên file).</span>
+      <button type="button" className={chip} onClick={() => copyAll("image")}>
+        📋 Chép tất cả prompt ảnh
+      </button>
+      <button type="button" className={chip} onClick={() => copyAll("video")}>
+        📋 Chép tất cả prompt video
+      </button>
+      <a href={FLOW_URL} target="_blank" rel="noreferrer" className={chip}>
         Mở Google Flow ↗
       </a>
       <label className="cursor-pointer rounded-md bg-ok px-2.5 py-1 font-semibold text-ok-fg">
+        ↑ Tải nhiều ảnh từ Flow
+        <input type="file" multiple accept="image/*" className="hidden" onChange={(e) => e.target.files?.length && uploadAll([...e.target.files], "image")} />
+      </label>
+      <label className="cursor-pointer rounded-md bg-ok px-2.5 py-1 font-semibold text-ok-fg">
         ↑ Tải nhiều clip từ Flow
-        <input type="file" multiple accept="video/mp4,video/quicktime" className="hidden" onChange={(e) => e.target.files?.length && uploadAll([...e.target.files])} />
+        <input type="file" multiple accept="video/mp4,video/quicktime" className="hidden" onChange={(e) => e.target.files?.length && uploadAll([...e.target.files], "video")} />
       </label>
       {status && <span className="w-full text-muted">{status}</span>}
     </section>
@@ -119,6 +140,7 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const [copiedImage, setCopiedImage] = useState(false);
   const portrait = (data.project.config.aspectRatio ?? "9:16") === "9:16";
   const label = `Cảnh ${scene.index + 1}${scene.title ? `: ${scene.title}` : ""}`;
 
@@ -197,6 +219,20 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
       <textarea className={`${inputClass} text-xs`} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} onBlur={saveText} aria-label="Mô tả cảnh" />
       <textarea className={`${inputClass} text-xs`} rows={3} value={dialogue} placeholder="Lời thoại" onChange={(e) => setDialogue(e.target.value)} onBlur={saveText} aria-label="Lời thoại" />
       {data.speechBudget !== null && dialogue.trim() && <SyllableMeter text={dialogue} budget={data.speechBudget} />}
+      {scene.flowImagePrompt && (
+        <button
+          type="button"
+          onClick={async () => {
+            await navigator.clipboard.writeText(scene.flowImagePrompt!);
+            setCopiedImage(true);
+            setTimeout(() => setCopiedImage(false), 1500);
+          }}
+          className="rounded-lg border border-dashed border-accent/50 px-2 py-1.5 text-xs font-semibold text-accent hover:bg-accent/10"
+          title="Chép câu lệnh tạo ảnh để dán vào Google Flow"
+        >
+          {copiedImage ? "✓ Đã chép prompt ảnh" : "📋 Prompt ảnh Flow"}
+        </button>
+      )}
       {scene.flowPrompt && (
         <button
           type="button"
@@ -212,10 +248,13 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
         </button>
       )}
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={scene.hasProduct} onChange={(e) => patch({ hasProduct: e.target.checked })} className="accent-yellow-400" />
-          Có sản phẩm
-        </label>
+        {/* Without a product the flag changes no prompt, but toggling it would still reset the scene's media. */}
+        {data.project.hasProduct && (
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={scene.hasProduct} onChange={(e) => patch({ hasProduct: e.target.checked })} className="accent-yellow-400" />
+            Có sản phẩm
+          </label>
+        )}
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={scene.muteOnMerge} onChange={(e) => patch({ muteOnMerge: e.target.checked })} className="accent-yellow-400" />
           Tắt tiếng khi ghép

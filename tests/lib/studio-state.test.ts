@@ -3,12 +3,12 @@ import { stepState } from "@/lib/project/step-state";
 import type { ProjectStatusDTO, SceneDTO, StepStatus } from "@/lib/project/status";
 
 const scene = (i: number, imageStatus: StepStatus, videoStatus: StepStatus): SceneDTO => ({
-  id: `s${i}`, index: i, title: "", hasProduct: true, muteOnMerge: false, flowPrompt: null,
+  id: `s${i}`, index: i, title: "", hasProduct: true, muteOnMerge: false, flowPrompt: null, flowImagePrompt: null,
   description: "d", camera: "c", action: "a", dialogue: "x", imageStatus, videoStatus,
 });
 
 const dto = (scenes: SceneDTO[], renderStatus?: StepStatus): ProjectStatusDTO => ({
-  project: { id: "p", title: "P", status: "draft", config: {}, configValid: true, globalStyle: "" },
+  project: { id: "p", title: "P", status: "draft", config: {}, configValid: true, globalStyle: "", hasProduct: true },
   assets: [],
   scenes,
   renders: renderStatus ? [{ id: "r", status: renderStatus, caption: null, hashtags: [], progress: 0, expired: false, review: { status: "pending", note: null, reviewedAt: null }, createdAt: "" }] : [],

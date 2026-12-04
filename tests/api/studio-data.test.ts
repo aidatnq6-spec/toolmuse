@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import { captionRender } from "@/lib/google/caption";
 import sharp from "sharp";
 import { PUT as putStyle } from "@/app/api/projects/[id]/style/route";
 import { PATCH as patchScene } from "@/app/api/scenes/[sceneId]/route";
@@ -120,10 +121,37 @@ describe("status DTO", () => {
     await db.render.create({ data: { projectId: project.id, settings: {}, status: "running", progress: 42, progressText: "Ghép video… 42%" } });
     const body = await (await getStatus(json("GET", await cookieFor(user.id)), ctx({ id: project.id }))).json();
     expect(body.project.globalStyle).toBe("GS");
+    expect(body.project.hasProduct).toBe(true);
     expect(body.scenes[0]).toMatchObject({ title: "T", hasProduct: true, muteOnMerge: true });
     expect(body.scenes[0].flowPrompt).toContain("\"lời\"");
     expect(body.scenes[0].flowPrompt).toContain("9:16");
     expect(body.renders[0]).toMatchObject({ progress: 42, progressText: "Ghép video… 42%" });
+  });
+});
+
+describe("idea project without a product", () => {
+  it("gives flow video and image prompts that never mention a product", async () => {
+    const { user, project } = await seedProject({ withAssets: false });
+    await db.project.update({ where: { id: project.id }, data: { config: { ...validConfig, productName: "", templateId: "y_tuong", idea: "cô gái dắt mèo" } } });
+    await seedScenes(project.id, 2);
+    const body = await (await getStatus(json("GET", await cookieFor(user.id)), ctx({ id: project.id }))).json();
+    expect(body.project.hasProduct).toBe(false);
+    for (const s of body.scenes) {
+      expect(s.flowPrompt).toBeTruthy();
+      expect(s.flowImagePrompt).toBeTruthy();
+      expect(s.flowPrompt).not.toMatch(/sản phẩm/i);
+      expect(s.flowImagePrompt).not.toMatch(/sản phẩm/i);
+    }
+  });
+
+  it("captions an idea render without a product", async () => {
+    const { project } = await seedProject({ withAssets: false });
+    await db.project.update({ where: { id: project.id }, data: { config: { ...validConfig, productName: "", templateId: "y_tuong", idea: "cô gái dắt mèo" } } });
+    await seedScenes(project.id, 1);
+    const render = await db.render.create({ data: { projectId: project.id, settings: {}, status: "done" } });
+    const generateContent = vi.fn().mockResolvedValue({ text: JSON.stringify({ caption: "Chiều biển", hashtags: ["bien"] }) });
+    await captionRender({ models: { generateContent } } as never, render.id);
+    expect(String(generateContent.mock.calls[0][0].contents)).not.toMatch(/sản phẩm/i);
   });
 });
 

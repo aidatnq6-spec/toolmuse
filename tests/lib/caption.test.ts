@@ -3,6 +3,7 @@ import type { GoogleGenAI } from "@google/genai";
 import { buildCaptionPrompt, fixHashtagYears, generateCaption, normalizeHashtags, truncateCaption, upcomingTetYear } from "@/lib/google/caption";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { validConfig } from "../helpers/fixtures";
+import { productCtx } from "@/lib/project/product";
 
 const config = ProjectConfigSchema.parse(validConfig);
 const scenes = [{ description: "d", camera: "c", action: "a", dialogue: "Mấy bạn ơi" }];
@@ -41,6 +42,44 @@ describe("buildCaptionPrompt", () => {
     const p = buildCaptionPrompt(config, scenes, new Date("2026-12-01T10:00:00+07:00"));
     expect(p).toContain("Hôm nay là 01/12/2026");
     expect(p).toContain("Tết sắp tới là Tết 2027");
+  });
+});
+
+describe("caption modes", () => {
+  const now = new Date("2026-12-01T10:00:00+07:00");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const build = (...a: any[]) => (buildCaptionPrompt as (...x: any[]) => string)(...a);
+  it("keeps the exact old prompt for a product on a sales template", () => {
+    const legacy = buildCaptionPrompt(config, scenes, now);
+    expect(legacy).toMatchInlineSnapshot(`
+      "Viết caption đăng TikTok bằng tiếng Việt cho video bán hàng dưới đây.
+      Hôm nay là 01/12/2026, Tết sắp tới là Tết 2027. Hashtag hoặc caption có năm thì phải dùng đúng năm này, không dùng năm đã qua.
+      Sản phẩm: Dê nỉ. Bắt buộc nhắc tên sản phẩm.
+      Caption tối đa 300 ký tự, giọng thân thiện, có lời kêu gọi mua hàng, không dùng hashtag trong caption.
+      Thêm 5 đến 10 hashtag liên quan (không dấu cách).
+      Lời thoại video: Mấy bạn ơi"
+    `);
+    expect(build(config, scenes, now, productCtx(config, [{ kind: "product" }]))).toBe(legacy);
+  });
+  it("refers to the photo when a sales project has photos but no name", () => {
+    const cfg = { ...config, productName: "" };
+    const p = build(cfg, scenes, now, productCtx(cfg, [{ kind: "product" }]));
+    expect(p).not.toContain("Sản phẩm: .");
+    expect(p).toContain("sản phẩm trong ảnh tham chiếu");
+    expect(p).not.toContain("Bắt buộc nhắc tên sản phẩm");
+  });
+  const noneCfg = { ...config, productName: "", templateId: "y_tuong", idea: "cô gái dắt mèo" };
+  it("writes a curiosity caption without a product", () => {
+    const p = build(noneCfg, scenes, now, productCtx(noneCfg, []));
+    expect(p).not.toMatch(/sản phẩm/i);
+    expect(p).not.toContain("link ở giỏ hàng");
+    expect(p).toContain("cô gái dắt mèo");
+  });
+  it("adds a light shop-link line for the idea template with a product", () => {
+    const softCfg = { ...noneCfg, productName: "Váy hoa" };
+    const p = build(softCfg, scenes, now, productCtx(softCfg, []));
+    expect(p).toContain("link ở giỏ hàng/bio");
+    expect(p).not.toContain("Bắt buộc nhắc tên sản phẩm");
   });
 });
 

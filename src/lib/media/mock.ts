@@ -10,10 +10,15 @@ import { runFfmpeg } from "@/lib/media/ffmpeg";
  */
 export type Aspect = "9:16" | "16:9";
 const SIZE = { "9:16": [1080, 1920], "16:9": [1920, 1080] } as const;
+const PLAIN = ["#8fb8de", "#f2c6a0", "#a8d5ba", "#d9b8e8", "#f5e1a4"];
 
 export async function mockSceneImage(refs: { character: Buffer[]; product: Buffer[] }, sceneIndex: number, aspect: Aspect = "9:16"): Promise<Buffer> {
   const pool = [...refs.character, ...refs.product];
-  if (!pool.length) throw new Error("no reference photos");
+  // Idea projects may have no photos at all: a plain frame (no text) stands in for the scene image.
+  if (!pool.length) {
+    const [width, height] = SIZE[aspect];
+    return sharp({ create: { width, height, channels: 3, background: PLAIN[sceneIndex % PLAIN.length] } }).png().toBuffer();
+  }
   const source = pool[sceneIndex % pool.length];
   return sharp(source).rotate().resize(SIZE[aspect][0], SIZE[aspect][1], { fit: "cover", position: "attention" }).png().toBuffer();
 }

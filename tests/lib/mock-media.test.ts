@@ -60,3 +60,12 @@ describe("mock media 16:9", () => {
     expect(await probe(join(dir, "v.mp4"))).toMatchObject({ width: 1920, height: 1080 });
   }, 60_000);
 });
+
+describe("mockSceneImage without photos", () => {
+  it("makes a plain frame of the right size", async () => {
+    const tall = await sharp(await mockSceneImage({ character: [], product: [] }, 0, "9:16")).metadata();
+    expect([tall.format, tall.width, tall.height]).toEqual(["png", 1080, 1920]);
+    const wide = await sharp(await mockSceneImage({ character: [], product: [] }, 3, "16:9")).metadata();
+    expect([wide.width, wide.height]).toEqual([1920, 1080]);
+  });
+});

@@ -1,4 +1,6 @@
 import sharp from "sharp";
+import type { ProjectConfig } from "@/lib/project/options";
+import { IDEA_TEMPLATE_ID, hasProduct, productCtx } from "@/lib/project/product";
 
 export type UploadFile = { name: string; mime: string; size: number; bytes: Buffer };
 export type UploadCheck = { ok: true; mime: string } | { ok: false; message: string };
@@ -56,8 +58,13 @@ export function validateLogo(file: UploadFile): UploadCheck {
 export const normalizeLogo = (bytes: Buffer): Promise<Buffer> =>
   sharp(bytes).resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).png().toBuffer();
 
-/** Returns a Vietnamese error if inputs are not ready for scripting, else null. */
-export function checkInputs(assets: { kind: string }[]): string | null {
-  if (!assets.some((a) => a.kind === "product")) return "Cần ít nhất 1 ảnh sản phẩm";
+/**
+ * Returns a Vietnamese error if inputs are not ready for scripting, else null.
+ * A project needs a product (name or photo) or an idea; without a product only the idea template fits.
+ */
+export function checkInputs(config: Pick<ProjectConfig, "productName" | "idea" | "templateId">, assets: { kind: string }[]): string | null {
+  if (hasProduct(productCtx(config, assets))) return null;
+  if (!config.idea.trim()) return "Nhập ý tưởng hoặc tải ít nhất 1 ảnh sản phẩm";
+  if (config.templateId !== IDEA_TEMPLATE_ID) return "Mẫu kịch bản này cần tên hoặc ảnh sản phẩm — hãy chọn “Ý tưởng tự do”";
   return null;
 }

@@ -2,8 +2,33 @@ import { env } from "@/lib/env";
 import { HOOKS, getVoicePreset, type ProjectConfig, type Template } from "@/lib/project/options";
 import { dateContext } from "@/lib/project/dates";
 import { speechBudget } from "@/lib/project/speech";
+import { legacyCtx, productLabel, promptMode, type ProductCtx } from "@/lib/project/product";
 
 export const FIXED_CONSTRAINT = "Giữ nguyên nhân vật, bối cảnh, sản phẩm. Không tự ý thay đổi. Không làm biến dạng.";
+export const FIXED_CONSTRAINT_NO_PRODUCT = "Giữ nguyên nhân vật, bối cảnh. Không tự ý thay đổi. Không làm biến dạng.";
+
+/** The keep-consistent sentence: without a product it must not mention one. */
+export const fixedConstraint = (c: Pick<ProjectConfig, "templateId">, p: ProductCtx) =>
+  promptMode(c.templateId, p) === "none" ? FIXED_CONSTRAINT_NO_PRODUCT : FIXED_CONSTRAINT;
+
+/**
+ * The product sentence of an image/video prompt. sales: the old "Sản phẩm: …"; soft (idea template): only
+ * if the scene shows it, so it is not forced into every scene; none: nothing.
+ */
+export function productLine(c: Pick<ProjectConfig, "templateId">, p: ProductCtx): string {
+  const mode = promptMode(c.templateId, p);
+  if (mode === "sales") return `Sản phẩm: ${productLabel(p)}.`;
+  if (mode === "soft") return `Nếu cảnh có ${productLabel(p)} thì giữ đúng hình dáng, màu sắc của nó.`;
+  return "";
+}
+
+/** First line of a still-image prompt: points only at reference photos that exist. */
+function imageOpening(c: Pick<ProjectConfig, "aspectRatio">, p: ProductCtx): string {
+  const head = `Tạo một ảnh chụp chân thực, khung ${orientation(c)}`;
+  if (p.productPhotos) return `${head}, dùng đúng nhân vật và sản phẩm trong ảnh tham chiếu.`;
+  if (p.characterPhotos) return `${head}, dùng đúng nhân vật trong ảnh tham chiếu.`;
+  return `${head}.`;
+}
 
 export const ACCENTS = {
   bac: "giọng miền Bắc (Hà Nội)",
@@ -29,15 +54,15 @@ const faceLine = (c: Pick<ProjectConfig, "faceMode">) =>
   c.faceMode === "lo_mat" ? "Nhân vật lộ mặt, nhìn vào camera." : "Góc nhìn POV thứ nhất, chỉ thấy tay, không lộ mặt.";
 
 /** Prompt for one scene's still image (first frame of the scene video). */
-export function buildImagePrompt(s: SceneText, c: ProjectConfig, globalStyle = ""): string {
+export function buildImagePrompt(s: SceneText, c: ProjectConfig, globalStyle = "", p: ProductCtx = legacyCtx(c)): string {
   return [
-    `Tạo một ảnh chụp chân thực, khung ${orientation(c)}, dùng đúng nhân vật và sản phẩm trong ảnh tham chiếu.`,
+    imageOpening(c, p),
     globalStyle ? `Phong cách chung: ${globalStyle}` : "",
     `Cảnh: ${s.description}`,
     `Góc máy: ${s.camera}. Hành động: ${s.action}.`,
     faceLine(c),
     `Phong cách hình ảnh: ${c.visualStyle}. Biểu cảm, thần thái: ${c.mood}.`,
-    `Sản phẩm: ${c.productName}. ${FIXED_CONSTRAINT}`,
+    [productLine(c, p), fixedConstraint(c, p)].filter(Boolean).join(" "),
     "Không chèn chữ, logo hay watermark vào ảnh.",
   ]
     .filter(Boolean)
@@ -47,7 +72,13 @@ export function buildImagePrompt(s: SceneText, c: ProjectConfig, globalStyle = "
 const RATE_WORDS: Record<number, string> = { 0.8: "chậm rãi", 1: "tự nhiên", 1.2: "hơi nhanh", 1.4: "nhanh, nhiều năng lượng" };
 
 /** Prompt for animating one scene still into a video clip. */
-export function buildVideoPrompt(s: SceneText, c: ProjectConfig, audioMode: "veo" | "tts", globalStyle = ""): string {
+export function buildVideoPrompt(
+  s: SceneText,
+  c: ProjectConfig,
+  audioMode: "veo" | "tts",
+  globalStyle = "",
+  p: ProductCtx = legacyCtx(c),
+): string {
   const speech =
     audioMode !== "veo" || !s.dialogue
       ? "Không có lời nói, chỉ có âm thanh môi trường nhẹ."
@@ -60,13 +91,14 @@ export function buildVideoPrompt(s: SceneText, c: ProjectConfig, audioMode: "veo
     `Hành động: ${s.action}. Góc máy: ${s.camera}.`,
     `Phong cách: ${c.visualStyle}. Thần thái: ${c.mood}.`,
     speech,
-    `${FIXED_CONSTRAINT} Không chèn chữ hay phụ đề vào video.`,
+    `${fixedConstraint(c, p)} Không chèn chữ hay phụ đề vào video.`,
   ]
     .filter(Boolean)
     .join("\n");
 }
 
-export function buildScriptPrompt(c: ProjectConfig, t: Template, now = new Date()): string {
+export function buildScriptPrompt(c: ProjectConfig, t: Template, now = new Date(), p: ProductCtx = legacyCtx(c)): string {
+  const mode = promptMode(c.templateId, p);
   const face =
     c.faceMode === "pov"
       ? "Góc nhìn POV thứ nhất, chỉ thấy tay nhân vật, không lộ mặt."
@@ -83,13 +115,14 @@ export function buildScriptPrompt(c: ProjectConfig, t: Template, now = new Date(
       ? "Lời thoại là giọng đọc lồng tiếng ngoài khung hình, nhân vật không nói trực tiếp."
       : "";
   const hook = c.hook && c.hook !== "auto" ? `Cảnh 1 mở đầu kiểu: ${HOOKS[c.hook]}.` : "";
+  if (mode !== "sales") return viewScriptPrompt(c, t, now, p, { face, dialogue, narration, hook: c.hook === "gia_soc" ? "" : hook });
 
   return [
     "Bạn là biên kịch video ngắn bán hàng trên TikTok tại Việt Nam.",
     `${dateContext(now)} Nếu nhắc tới năm thì dùng đúng năm này, không dùng năm đã qua.`,
     `Viết kịch bản gồm đúng ${c.sceneCount} cảnh, mỗi cảnh dài ${env.SCENE_SECONDS} giây, video ${orientation(c)}.`,
     `Kiểu video: ${t.name}. ${t.scriptGuidance}`,
-    `Sản phẩm: ${c.productName}.`,
+    `Sản phẩm: ${productLabel(p)}.`,
     c.idea ? `Ý tưởng của người bán: ${c.idea}` : "",
     face,
     `Phong cách hình ảnh: ${c.visualStyle}. Biểu cảm, thần thái: ${c.mood}.`,
@@ -98,6 +131,50 @@ export function buildScriptPrompt(c: ProjectConfig, t: Template, now = new Date(
     dialogue,
     narration,
     "Trả về JSON gồm: globalStyle (1–3 câu mô tả phong cách chung: ánh sáng, màu sắc, bối cảnh, trang phục, dùng cho mọi cảnh) và scenes. Mỗi cảnh gồm: title (tiêu đề ngắn, tối đa 8 chữ), description (mô tả hình ảnh chi tiết để tạo ảnh), camera (góc máy), action (hành động trong cảnh), dialogue (lời thoại tiếng Việt). Chỉ trả về JSON.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+const JSON_SCENES =
+  "Mỗi cảnh gồm: title (tiêu đề ngắn, tối đa 8 chữ), description (mô tả hình ảnh chi tiết để tạo ảnh), camera (góc máy), action (hành động trong cảnh), dialogue (lời thoại tiếng Việt). Chỉ trả về JSON.";
+
+/** Script prompt for the idea template: content for views first; a product, if any, only appears naturally. */
+function viewScriptPrompt(
+  c: ProjectConfig,
+  t: Template,
+  now: Date,
+  p: ProductCtx,
+  parts: { face: string; dialogue: string; narration: string; hook: string },
+): string {
+  const soft = promptMode(c.templateId, p) === "soft";
+  const attach = soft
+    ? p.productPhotos || p.characterPhotos
+      ? `Ảnh đính kèm: ảnh nhân vật (nếu có) rồi ảnh sản phẩm. ${FIXED_CONSTRAINT}`
+      : ""
+    : p.characterPhotos
+      ? `Ảnh đính kèm: ảnh nhân vật. ${FIXED_CONSTRAINT_NO_PRODUCT}`
+      : "";
+  // Without a character photo every scene image is drawn from text alone, so the look must be written once and reused.
+  const globalStyle = p.characterPhotos
+    ? "globalStyle (1–3 câu mô tả phong cách chung: ánh sáng, màu sắc, bối cảnh, trang phục, dùng cho mọi cảnh)"
+    : "globalStyle (2–4 câu mô tả cố định nhân vật chính và con vật, đồ vật quan trọng: tuổi, dáng, tóc, trang phục, màu sắc; cùng bối cảnh và ánh sáng, dùng y nguyên cho mọi cảnh)";
+  return [
+    "Bạn là biên kịch video ngắn lấy lượt xem trên TikTok và Facebook tại Việt Nam.",
+    `${dateContext(now)} Nếu nhắc tới năm thì dùng đúng năm này, không dùng năm đã qua.`,
+    `Viết kịch bản gồm đúng ${c.sceneCount} cảnh, mỗi cảnh dài ${env.SCENE_SECONDS} giây, video ${orientation(c)}.`,
+    `Kiểu video: ${t.name}. ${t.scriptGuidance}`,
+    c.idea ? `Ý tưởng: ${c.idea}` : "",
+    soft
+      ? `Món hàng affiliate: ${productLabel(p)}. Cho món hàng xuất hiện tự nhiên trong ít nhất một cảnh; không giới thiệu, không kêu gọi mua trong lời thoại.`
+      : "",
+    parts.face,
+    `Phong cách hình ảnh: ${c.visualStyle}. Biểu cảm, thần thái: ${c.mood}.`,
+    attach,
+    parts.hook,
+    parts.dialogue,
+    parts.narration,
+    `Trả về JSON gồm: ${globalStyle} và scenes. ${JSON_SCENES}`,
   ]
     .filter(Boolean)
     .join("\n");

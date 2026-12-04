@@ -19,19 +19,19 @@ export async function handleSceneVideo(job: Job, ctx: HandlerCtx): Promise<void>
   await db.scene.update({ where: { id: scene.id }, data: { videoStatus: "running", error: null } });
   try {
     if (scene.imageStatus !== "done" || !scene.imageKey) throw new UserError("Cần tạo ảnh cảnh này trước");
-    const { config, project } = await loadProjectContext(job.projectId);
+    const { config, project, product } = await loadProjectContext(job.projectId);
     const image = await getObject(scene.imageKey);
     // OpenRouter is always a real call (it is chosen per project); Google follows MEDIA_MODE.
     let bytes: Buffer;
     if (config.videoProvider === "openrouter") {
       const orKey = await getUserKey(job.userId, "openrouter");
       if (!orKey) throw new UserError(OR_MSG.noKey);
-      bytes = await generateSceneVideoOpenRouter(orKey, image, scene, config, { globalStyle: project.globalStyle });
+      bytes = await generateSceneVideoOpenRouter(orKey, image, scene, config, { globalStyle: project.globalStyle, product });
     } else {
       bytes =
         env.MEDIA_MODE !== "google"
           ? await mockSceneVideo(image, env.SCENE_SECONDS, config.aspectRatio)
-          : await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config, { globalStyle: project.globalStyle });
+          : await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config, { globalStyle: project.globalStyle, product });
     }
     const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/video-${randomUUID()}.mp4`);
     await putObject(key, bytes, "video/mp4");

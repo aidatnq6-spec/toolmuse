@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth/require-user";
 import { getUserKeyLast4 } from "@/lib/apikey";
 import { AppShell } from "@/components/AppShell";
 import { NewProjectButton } from "@/components/NewProjectButton";
+import { NewIdeaForm } from "@/components/NewIdeaForm";
 
 const STATUS = { draft: "Nháp", scripting: "Đang lập kịch bản", scripted: "Đang làm cảnh", rendering: "Đang ghép phim", done: "Hoàn thành" } as const;
 
@@ -32,6 +33,7 @@ export default async function ProjectsPage() {
         <h1 className="mr-auto text-2xl font-bold">Dự án video</h1>
         <NewProjectButton />
       </div>
+      <NewIdeaForm />
       {!keyLast4 && (
         <p className="mb-6 rounded-lg border border-accent/40 bg-accent/10 p-3 text-sm text-accent">
           Bạn chưa nhập API key Google. <Link href="/cai-dat" className="font-medium underline">Vào Cài đặt</Link> để nhập trước khi tạo video.

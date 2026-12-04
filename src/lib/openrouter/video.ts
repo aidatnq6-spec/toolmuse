@@ -1,6 +1,7 @@
 import { env } from "@/lib/env";
 import type { ProjectConfig } from "@/lib/project/options";
 import { buildVideoPrompt } from "@/lib/project/prompts";
+import type { ProductCtx } from "@/lib/project/product";
 import { MSG, UserError } from "@/lib/google/errors";
 import { VIDEO_FAILED, VIDEO_TIMEOUT } from "@/lib/google/video";
 import type { ScriptScene } from "@/lib/google/script";
@@ -21,6 +22,7 @@ export const OR_MSG = {
 export type OpenRouterOpts = {
   model?: string;
   globalStyle?: string;
+  product?: ProductCtx;
   pollMs?: number;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
@@ -80,7 +82,7 @@ export async function generateSceneVideoOpenRouter(
     headers,
     body: JSON.stringify({
       model,
-      prompt: buildVideoPrompt(scene, config, env.AUDIO_MODE, globalStyle),
+      prompt: buildVideoPrompt(scene, config, env.AUDIO_MODE, globalStyle, opts.product),
       frame_images: [{ type: "image_url", image_url: { url: `data:image/png;base64,${image.toString("base64")}` }, frame_type: "first_frame" }],
       duration: pickDuration(model),
       resolution: "720p",

@@ -47,7 +47,7 @@ const fields = {
   visualStyle: z.enum(VISUAL_STYLES),
   mood: z.enum(MOODS),
   idea: z.string().trim().max(2000),
-  productName: z.string().trim().min(1, "Nhập tên sản phẩm").max(300),
+  productName: z.string().trim().max(300),
   dialogue: z.boolean(),
   region: z.enum(["bac", "nam", "tay"]),
   voice: z.enum(["nu", "nam"]),

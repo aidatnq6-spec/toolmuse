@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildFlowPrompt, assignClipsToScenes } from "@/lib/project/flow";
+import { buildFlowPrompt, assignClipsToScenes, planBulkUpload } from "@/lib/project/flow";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { validConfig } from "../helpers/fixtures";
 
@@ -33,5 +33,25 @@ describe("assignClipsToScenes", () => {
   it("ignores extra files beyond the number of scenes", () => {
     const files = ["a1.mp4", "a2.mp4", "a3.mp4", "a4.mp4", "a5.mp4"].map((name) => ({ name }));
     expect(assignClipsToScenes(files, scenes)).toHaveLength(4);
+  });
+});
+
+describe("planBulkUpload", () => {
+  const scenes = [0, 1, 2, 3].map((index) => ({ id: `s${index}`, index }));
+  it("matches files to scenes by natural name order and counts the extras", () => {
+    const files = ["canh 10.png", "canh 2.png", "canh 1.png", "canh 3.png", "canh 4.png"].map((name) => ({ name }));
+    const { pairs, skipped } = planBulkUpload(files, scenes);
+    expect(pairs.map((p) => [p.sceneId, p.file.name])).toEqual([
+      ["s0", "canh 1.png"],
+      ["s1", "canh 2.png"],
+      ["s2", "canh 3.png"],
+      ["s3", "canh 4.png"],
+    ]);
+    expect(skipped).toBe(1);
+  });
+  it("fills only the first scenes when there are fewer files", () => {
+    const { pairs, skipped } = planBulkUpload([{ name: "b.png" }, { name: "a.png" }], scenes);
+    expect(pairs.map((p) => p.sceneId)).toEqual(["s0", "s1"]);
+    expect(skipped).toBe(0);
   });
 });
