@@ -106,19 +106,22 @@ export function SelectField<T extends string>({
   value,
   options,
   onChange,
+  disabled,
 }: {
   id?: string;
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (v: T) => void;
+  /** Options shown but not choosable. */
+  disabled?: (v: T) => boolean;
 }) {
   return (
     <label id={id} className="flex flex-col gap-1 rounded-lg bg-card-2 px-3 py-2">
       <span className="text-[10px] font-bold uppercase tracking-wider text-accent/80">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value as T)} className="bg-transparent text-sm font-medium outline-none">
         {options.map(([v, l]) => (
-          <option key={v} value={v} className="bg-card">
+          <option key={v} value={v} disabled={disabled?.(v)} className="bg-card">
             {l}
           </option>
         ))}

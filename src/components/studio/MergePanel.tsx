@@ -25,6 +25,8 @@ export function MergePanel({ data, refresh }: StudioProps) {
   const id = data.project.id;
   const music = data.assets.find((a) => a.kind === "music");
   const logo = data.assets.find((a) => a.kind === "logo");
+  // The end card shows the first product photo, so it needs one.
+  const hasProductPhoto = data.assets.some((a) => a.kind === "product");
   const latest = data.renders[0];
   const working = latest && (latest.status === "queued" || latest.status === "running");
   const allVideos = data.scenes.length > 0 && data.scenes.every((s) => s.videoStatus === "done");
@@ -78,7 +80,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
           fontSize: s.fontSize,
           position: s.position,
           subtitleStyle: s.subtitleStyle,
-          ctaEnd: s.ctaEnd,
+          ctaEnd: s.ctaEnd && hasProductPhoto,
           ctaText: s.ctaText,
           speed: s.speed,
           musicVolume: s.musicVolume,
@@ -99,7 +101,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
           <h3 className="section-title">4. Ghép phim</h3>
           <p className="text-xs text-muted">
             Đủ {data.scenes.filter((x) => x.videoStatus === "done").length}/{data.scenes.length} cảnh.
-            {seconds ? ` Video thành phẩm dài khoảng ${seconds} giây${s.ctaEnd ? " (+2,5 giây cảnh kết)" : ""}.` : ""}
+            {seconds ? ` Video thành phẩm dài khoảng ${seconds} giây${s.ctaEnd && hasProductPhoto ? " (+2,5 giây cảnh kết)" : ""}.` : ""}
           </p>
           <div className={row}>
             <span className={lbl}>Tự cắt khoảng lặng đầu/cuối mỗi cảnh</span>
@@ -126,10 +128,17 @@ export function MergePanel({ data, refresh }: StudioProps) {
             </>
           )}
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={s.ctaEnd} onChange={(e) => set("ctaEnd", e.target.checked)} className="accent-yellow-400" />
+            <input
+              type="checkbox"
+              checked={s.ctaEnd && hasProductPhoto}
+              disabled={!hasProductPhoto}
+              onChange={(e) => set("ctaEnd", e.target.checked)}
+              className="accent-yellow-400"
+            />
             Cảnh kết kêu gọi mua (+2,5 giây)
+            {!hasProductPhoto && <span className="text-xs text-muted">· Cần ảnh sản phẩm</span>}
           </label>
-          {s.ctaEnd && <input className={inputClass} value={s.ctaText} maxLength={60} onChange={(e) => set("ctaText", e.target.value)} />}
+          {s.ctaEnd && hasProductPhoto && <input className={inputClass} value={s.ctaText} maxLength={60} onChange={(e) => set("ctaText", e.target.value)} />}
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={s.useLogo && !!logo} disabled={!logo} onChange={(e) => set("useLogo", e.target.checked)} className="accent-yellow-400" />
@@ -213,6 +222,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
         </div>
         <p className="mb-2 text-xs text-muted">Mẫu viết caption cho TikTok / Reels / Shopee Video, có hashtag đúng năm.</p>
         <textarea readOnly className={`${inputClass} w-full`} rows={4} value={captionText} placeholder="Caption và hashtag hiện ở đây sau khi ghép phim" />
+        <p className="mt-1 text-xs text-muted">Video có người do A.I tạo — nhớ bật nhãn nội dung A.I khi đăng.</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
