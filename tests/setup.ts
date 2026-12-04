@@ -13,3 +13,4 @@ process.env.VIDEO_MODEL ??= "test-video";
 process.env.GEMINI_TTS_MODEL ??= "test-tts";
 process.env.AUDIO_MODE ??= "veo";
 process.env.SCENE_SECONDS ??= "8";
+process.env.ADMIN_EMAILS ??= "boss@muse.vn";
