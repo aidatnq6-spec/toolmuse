@@ -11,7 +11,7 @@ Design docs and decisions: `docs/superpowers/specs/`, plans in `docs/superpowers
 ## Commands
 
 ```bash
-npm run dev          # Next.js web app (turbopack) on :3000
+npm run dev          # Next.js web app (turbopack) on :3100 (3000 is taken by another project on this machine)
 npm run worker       # background job worker (tsx src/worker/index.ts) — must run alongside dev for any generation to happen
 npm run dev:s3       # local fake S3 (s3rver) on :9000, creds S3RVER/S3RVER — use when Docker/MinIO isn't available
 npm run lint
