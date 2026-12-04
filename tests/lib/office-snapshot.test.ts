@@ -32,7 +32,7 @@ describe("buildOfficeSnapshot", () => {
     await seedScenes(old.id, 1);
     await db.$executeRaw`UPDATE "Project" SET "updatedAt" = now() - interval '40 days' WHERE id = ${old.id}`;
 
-    const snap = await buildOfficeSnapshot();
+    const snap = await buildOfficeSnapshot(null);
     expect(snap.rooms.review.projectCount).toBe(1);
     expect(snap.rooms.video.projectCount).toBe(1);
     expect(snap.rooms.video.working).toHaveLength(4);
@@ -55,7 +55,7 @@ describe("buildOfficeSnapshot", () => {
     await seedScenes(project.id, 1, { imageStatus: "done", videoStatus: "done", videoKey: "v" });
     await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/a.mp4", reviewStatus: "approved", createdAt: new Date(Date.now() - 60_000) } });
     await db.render.create({ data: { projectId: project.id, settings: {}, status: "failed" } });
-    const snap = await buildOfficeSnapshot();
+    const snap = await buildOfficeSnapshot(null);
     expect(snap.rooms.done.projectCount).toBe(1);
     expect(snap.rooms.render.projectCount).toBe(0);
   });
@@ -64,7 +64,7 @@ describe("buildOfficeSnapshot", () => {
     const { project } = await seedProject({ withAssets: false });
     await seedScenes(project.id, 2, { imageStatus: "idle", videoStatus: "done", videoKey: "v" });
     await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/a.mp4" } });
-    const snap = await buildOfficeSnapshot();
+    const snap = await buildOfficeSnapshot(null);
     expect(snap.rooms.image.projectCount).toBe(0);
     expect(snap.rooms.review.projectCount).toBe(1);
   });

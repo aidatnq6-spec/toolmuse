@@ -9,6 +9,8 @@ import { CHARACTER_URL, CLIPS } from "@/components/office/assets";
 export type AgentProps = {
   working: boolean;
   label: string | null;
+  /** Unresolved failures to flag above this agent's head. */
+  errors: number;
   /** Room-local position of the chair (where it sits to work) and of its play spot. */
   seat: THREE.Vector3Tuple;
   play: THREE.Vector3Tuple;
@@ -76,7 +78,7 @@ function useWalk(group: React.RefObject<THREE.Group | null>, { working, seat, pl
 }
 
 function RobotAgent(props: AgentProps & { url: string }) {
-  const { working, label, color, variant } = props;
+  const { working, label, errors, color, variant } = props;
   const { scene, animations } = useGLTF(props.url);
   const group = useRef<THREE.Group>(null);
   const arrived = useWalk(group, props);
@@ -124,14 +126,14 @@ function RobotAgent(props: AgentProps & { url: string }) {
   return (
     <group ref={group}>
       <primitive object={model} scale={scale} />
-      <Bubble working={working} label={label} />
+      <Bubble working={working} label={label} errors={errors} />
     </group>
   );
 }
 
 /** Code-built stand-in (capsule body, sphere head) used when the robot model is missing or fails to load. */
 function FallbackAgent(props: AgentProps) {
-  const { working, label, color, variant } = props;
+  const { working, label, errors, color, variant } = props;
   const group = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
   const arms = useRef<THREE.Mesh[]>([]);
@@ -170,20 +172,23 @@ function FallbackAgent(props: AgentProps) {
           </mesh>
         ))}
       </group>
-      <Bubble working={working} label={label} />
+      <Bubble working={working} label={label} errors={errors} />
     </group>
   );
 }
 
-function Bubble({ working, label }: { working: boolean; label: string | null }) {
+function Bubble({ working, label, errors }: { working: boolean; label: string | null; errors: number }) {
   return (
     <Html position={[0, HEIGHT + 0.35, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
+      {errors > 0 && (
+        <div className="mx-auto mb-1 w-fit whitespace-nowrap rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white shadow">! {errors} lỗi</div>
+      )}
       <div
         className={`max-w-56 truncate whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold shadow ${
           working ? "bg-accent text-accent-fg" : "bg-card/90 text-muted"
         }`}
       >
-        {working ? (label ?? "Đang làm") : "Đang chơi"}
+        {label ?? (working ? "Đang làm" : "Đang chơi")}
       </div>
     </Html>
   );
