@@ -24,6 +24,12 @@ export const POST = (req: Request) =>
     const project = await db.project.create({
       data: { userId: user.id, title: ideaTitle(body.data.idea), config: ideaConfig(body.data), status: "scripting" },
     });
-    await enqueue({ userId: user.id, projectId: project.id, type: "script" });
+    try {
+      await enqueue({ userId: user.id, projectId: project.id, type: "script" });
+    } catch (err) {
+      // Never leave a project waiting on a script job that does not exist.
+      await db.project.delete({ where: { id: project.id } });
+      throw err;
+    }
     return Response.json({ id: project.id });
   });

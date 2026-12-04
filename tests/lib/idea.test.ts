@@ -15,6 +15,11 @@ describe("ideaTitle", () => {
     expect(t.endsWith("…")).toBe(true);
     expect(t.slice(0, -1).endsWith(" ")).toBe(false);
   });
+  it("hard-cuts instead of leaving only a tiny first word", () => {
+    const t = ideaTitle(`a ${"b".repeat(100)}`);
+    expect(t).toHaveLength(61);
+    expect(t.endsWith("…")).toBe(true);
+  });
   it("hard-cuts a long word with no spaces", () => {
     const t = ideaTitle("a".repeat(120));
     expect(t).toHaveLength(61);

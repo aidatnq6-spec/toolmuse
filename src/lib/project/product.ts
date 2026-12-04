@@ -6,6 +6,9 @@ export type ProductCtx = { name: string; productPhotos: boolean; characterPhotos
 /** Template that writes for views first; the only one allowed without a product. */
 export const IDEA_TEMPLATE_ID = "y_tuong";
 
+/** Visual styles that are about showing a product; not offered without one. */
+export const PRODUCT_ONLY_STYLES: readonly string[] = ["Studio sản phẩm", "Livestream bán hàng"];
+
 /** sales: product + sales template (old text); soft: idea template with a product; none: no product. */
 export type PromptMode = "sales" | "soft" | "none";
 

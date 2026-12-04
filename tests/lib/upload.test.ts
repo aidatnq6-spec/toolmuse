@@ -42,9 +42,17 @@ describe("normalizeImage", () => {
 describe("checkInputs", () => {
   const c = (productName: string, idea: string, templateId = "review") => ({ productName, idea, templateId });
   it("needs an idea or a product", () => {
-    expect(checkInputs(c("", ""), [{ kind: "character" }])).toBe("Nhập ý tưởng hoặc tải ít nhất 1 ảnh sản phẩm");
+    expect(checkInputs(c("", "", "y_tuong"), [{ kind: "character" }])).toBe("Nhập ý tưởng hoặc tải ít nhất 1 ảnh sản phẩm");
+    expect(checkInputs(c("", ""), [{ kind: "character" }])).toBe("Mẫu kịch bản này cần tên hoặc ảnh sản phẩm — hoặc chọn “Ý tưởng tự do” và nhập ý tưởng");
     expect(checkInputs(c("", ""), [{ kind: "product" }])).toBeNull();
     expect(checkInputs(c("Váy", ""), [])).toBeNull();
+  });
+  it("refuses the product-only visual styles without a product", () => {
+    const cfg = { productName: "", idea: "mèo", templateId: "y_tuong" };
+    expect(checkInputs({ ...cfg, visualStyle: "Studio sản phẩm" }, [])).toBe("Phong cách hình ảnh này cần sản phẩm — hãy chọn phong cách khác");
+    expect(checkInputs({ ...cfg, visualStyle: "Livestream bán hàng" }, [])).toBe("Phong cách hình ảnh này cần sản phẩm — hãy chọn phong cách khác");
+    expect(checkInputs({ ...cfg, visualStyle: "Vlog thực tế" }, [])).toBeNull();
+    expect(checkInputs({ ...cfg, productName: "Váy", visualStyle: "Studio sản phẩm" }, [])).toBeNull();
   });
   it("allows an idea without a product only on the idea template", () => {
     expect(checkInputs(c("", "cô gái dắt mèo", "y_tuong"), [])).toBeNull();

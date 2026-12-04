@@ -22,6 +22,13 @@ export function productLine(c: Pick<ProjectConfig, "templateId">, p: ProductCtx)
   return "";
 }
 
+/** "Ảnh đính kèm: …" naming only the photos really sent with the script prompt; empty when none are. */
+function attachLine(p: ProductCtx, constraint: string): string {
+  if (p.productPhotos) return `Ảnh đính kèm: ảnh nhân vật (nếu có) rồi ảnh sản phẩm. ${constraint}`;
+  if (p.characterPhotos) return `Ảnh đính kèm: ảnh nhân vật. ${constraint}`;
+  return "";
+}
+
 /** First line of a still-image prompt: points only at reference photos that exist. */
 function imageOpening(c: Pick<ProjectConfig, "aspectRatio">, p: ProductCtx): string {
   const head = `Tạo một ảnh chụp chân thực, khung ${orientation(c)}`;
@@ -126,7 +133,7 @@ export function buildScriptPrompt(c: ProjectConfig, t: Template, now = new Date(
     c.idea ? `Ý tưởng của người bán: ${c.idea}` : "",
     face,
     `Phong cách hình ảnh: ${c.visualStyle}. Biểu cảm, thần thái: ${c.mood}.`,
-    `Ảnh đính kèm: ảnh nhân vật (nếu có) rồi ảnh sản phẩm. ${FIXED_CONSTRAINT}`,
+    attachLine(p, FIXED_CONSTRAINT) || FIXED_CONSTRAINT,
     hook,
     dialogue,
     narration,
@@ -148,13 +155,7 @@ function viewScriptPrompt(
   parts: { face: string; dialogue: string; narration: string; hook: string },
 ): string {
   const soft = promptMode(c.templateId, p) === "soft";
-  const attach = soft
-    ? p.productPhotos || p.characterPhotos
-      ? `Ảnh đính kèm: ảnh nhân vật (nếu có) rồi ảnh sản phẩm. ${FIXED_CONSTRAINT}`
-      : ""
-    : p.characterPhotos
-      ? `Ảnh đính kèm: ảnh nhân vật. ${FIXED_CONSTRAINT_NO_PRODUCT}`
-      : "";
+  const attach = attachLine(p, soft ? FIXED_CONSTRAINT : FIXED_CONSTRAINT_NO_PRODUCT);
   // Without a character photo every scene image is drawn from text alone, so the look must be written once and reused.
   const globalStyle = p.characterPhotos
     ? "globalStyle (1–3 câu mô tả phong cách chung: ánh sáng, màu sắc, bối cảnh, trang phục, dùng cho mọi cảnh)"

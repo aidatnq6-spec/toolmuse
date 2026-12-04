@@ -6,7 +6,7 @@ import { ErrorText, Segmented, SelectField, api, inputClass, jsonInit } from "@/
 import { ImageSlots } from "@/components/studio/ImageSlots";
 import { StepButtons } from "@/components/studio/StepButtons";
 import type { StudioProps } from "@/components/studio/Studio";
-import { IDEA_TEMPLATE_ID, hasProduct, productCtx } from "@/lib/project/product";
+import { IDEA_TEMPLATE_ID, PRODUCT_ONLY_STYLES, hasProduct, productCtx } from "@/lib/project/product";
 
 type Cfg = Omit<ProjectConfig, "verbatimScript"> & { verbatimScript: string };
 
@@ -158,7 +158,13 @@ export function Sidebar({
             onChange={(v) => set("templateId", v)}
           />
           <Segmented value={cfg.faceMode} options={[["lo_mat", "Lộ mặt"], ["pov", "POV"]]} onChange={(v) => set("faceMode", v)} />
-          <SelectField label="Phong cách hình ảnh" value={cfg.visualStyle} options={VISUAL_STYLES.map((s) => [s, s] as const)} onChange={(v) => set("visualStyle", v)} />
+          <SelectField
+            label="Phong cách hình ảnh"
+            value={cfg.visualStyle}
+            options={VISUAL_STYLES.map((s) => [s, noProduct && PRODUCT_ONLY_STYLES.includes(s) ? `${s} — cần sản phẩm` : s] as const)}
+            disabled={(v) => noProduct && PRODUCT_ONLY_STYLES.includes(v)}
+            onChange={(v) => set("visualStyle", v)}
+          />
           <SelectField label="Biểu cảm / thần thái" value={cfg.mood} options={MOODS.map((s) => [s, s] as const)} onChange={(v) => set("mood", v)} />
         </section>
 
@@ -169,7 +175,11 @@ export function Sidebar({
               className={`${inputClass} w-full`}
               rows={4}
               value={cfg.idea}
-              placeholder="Ví dụ: Tạo video nhân vật review sản phẩm… Yêu cầu giữ nguyên nhân vật, bối cảnh, sản phẩm."
+              placeholder={
+                noProduct
+                  ? "Ví dụ: cô gái 20 tuổi dắt con mèo đi dạo trên bãi biển lúc hoàng hôn."
+                  : "Ví dụ: Tạo video nhân vật review sản phẩm… Yêu cầu giữ nguyên nhân vật, bối cảnh, sản phẩm."
+              }
               onChange={(e) => set("idea", e.target.value)}
             />
           </div>
@@ -197,7 +207,7 @@ export function Sidebar({
               <p className="text-xs text-muted">Cách nói</p>
               <Segmented size="sm" value={cfg.speechMode} options={[["tu_nhien", "Tự nhiên"], ["long_tieng", "Lồng tiếng"], ["nguyen_van", "Nguyên văn"]]} onChange={(v) => set("speechMode", v)} />
               <p className="text-[11px] leading-snug text-muted">
-                {cfg.speechMode === "tu_nhien" && "AI tự viết lời theo ý chính về sản phẩm, nhân vật nói trước camera."}
+                {cfg.speechMode === "tu_nhien" && `AI tự viết lời theo ${noProduct ? "ý tưởng của video" : "ý chính về sản phẩm"}, nhân vật nói trước camera.`}
                 {cfg.speechMode === "long_tieng" && "Giọng đọc ngoài khung hình, nhân vật không nhép miệng."}
                 {cfg.speechMode === "nguyen_van" && "Nhân vật nói đúng lời thoại bạn nhập, AI chỉ chia vào các cảnh."}
               </p>

@@ -31,7 +31,14 @@ export const POST = (req: Request, { params }: Ctx) =>
     if (pending.length) return jsonError("Đang tạo ảnh/video, vui lòng đợi xong rồi lập lại kịch bản", 409);
 
     await db.project.update({ where: { id: project.id }, data: { status: "scripting" } });
-    const jobId = await enqueue({ userId: user.id, projectId: project.id, type: "script" });
+    let jobId: string;
+    try {
+      jobId = await enqueue({ userId: user.id, projectId: project.id, type: "script" });
+    } catch (err) {
+      // Without a job nothing would ever move the project out of "scripting".
+      await db.project.update({ where: { id: project.id }, data: { status: project.status } });
+      throw err;
+    }
     return Response.json({ jobId });
   });
 
