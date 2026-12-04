@@ -53,3 +53,6 @@ next-env.d.ts
 
 /spike/out/
 /spike/assets/
+
+# Claude Code personal settings
+.claude/settings.local.json
