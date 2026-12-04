@@ -137,6 +137,18 @@ describe("partial product information", () => {
   });
 });
 
+describe("script attach line", () => {
+  it("only lists the photos that are really attached", () => {
+    const nameOnly = productCtx(config, [{ kind: "character" }]);
+    const p = buildScriptPrompt(config, template, now, nameOnly);
+    expect(p).toContain("Ảnh đính kèm: ảnh nhân vật. ");
+    expect(p).not.toContain("rồi ảnh sản phẩm");
+    expect(buildScriptPrompt(config, template, now, productCtx(config, []))).not.toContain("Ảnh đính kèm");
+    const softCfg = { ...noneCfg, productName: "Váy hoa" };
+    expect(buildScriptPrompt(softCfg, idea, now, productCtx(softCfg, [{ kind: "character" }]))).not.toContain("rồi ảnh sản phẩm");
+  });
+});
+
 describe("joinFlowPrompts", () => {
   it("numbers blocks by position and skips missing prompts", () => {
     expect(joinFlowPrompts(["a", null, "c"])).toBe("Cảnh 1\na\n\nCảnh 3\nc");

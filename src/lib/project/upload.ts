@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import type { ProjectConfig } from "@/lib/project/options";
-import { IDEA_TEMPLATE_ID, hasProduct, productCtx } from "@/lib/project/product";
+import { IDEA_TEMPLATE_ID, PRODUCT_ONLY_STYLES, hasProduct, productCtx } from "@/lib/project/product";
 
 export type UploadFile = { name: string; mime: string; size: number; bytes: Buffer };
 export type UploadCheck = { ok: true; mime: string } | { ok: false; message: string };
@@ -62,9 +62,16 @@ export const normalizeLogo = (bytes: Buffer): Promise<Buffer> =>
  * Returns a Vietnamese error if inputs are not ready for scripting, else null.
  * A project needs a product (name or photo) or an idea; without a product only the idea template fits.
  */
-export function checkInputs(config: Pick<ProjectConfig, "productName" | "idea" | "templateId">, assets: { kind: string }[]): string | null {
+export function checkInputs(
+  config: Pick<ProjectConfig, "productName" | "idea" | "templateId"> & { visualStyle?: string },
+  assets: { kind: string }[],
+): string | null {
   if (hasProduct(productCtx(config, assets))) return null;
+  if (config.templateId !== IDEA_TEMPLATE_ID)
+    return config.idea.trim()
+      ? "Mẫu kịch bản này cần tên hoặc ảnh sản phẩm — hãy chọn “Ý tưởng tự do”"
+      : "Mẫu kịch bản này cần tên hoặc ảnh sản phẩm — hoặc chọn “Ý tưởng tự do” và nhập ý tưởng";
   if (!config.idea.trim()) return "Nhập ý tưởng hoặc tải ít nhất 1 ảnh sản phẩm";
-  if (config.templateId !== IDEA_TEMPLATE_ID) return "Mẫu kịch bản này cần tên hoặc ảnh sản phẩm — hãy chọn “Ý tưởng tự do”";
+  if (config.visualStyle && PRODUCT_ONLY_STYLES.includes(config.visualStyle)) return "Phong cách hình ảnh này cần sản phẩm — hãy chọn phong cách khác";
   return null;
 }

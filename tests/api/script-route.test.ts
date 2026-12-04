@@ -32,7 +32,7 @@ describe("POST /api/projects/[id]/script", () => {
     await db.project.update({ where: { id: project.id }, data: { config: { ...validConfig, productName: "" } } });
     const res = await POST(req("POST", await cookieFor(user.id)), ctx({ id: project.id }));
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe("Nhập ý tưởng hoặc tải ít nhất 1 ảnh sản phẩm");
+    expect((await res.json()).error).toBe("Mẫu kịch bản này cần tên hoặc ảnh sản phẩm — hoặc chọn “Ý tưởng tự do” và nhập ý tưởng");
   });
 
   it("starts an idea-only project on the idea template", async () => {
