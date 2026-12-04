@@ -81,6 +81,22 @@ describe("generateScript v2", () => {
 describe("generateScript keeps lines inside the clip", () => {
   const long = (n: number) => Array.from({ length: n }, () => "chữ").join(" ");
 
+  it("does not ask to keep a product name the project does not have", async () => {
+    const { maxSyllables } = await import("@/lib/project/prompts");
+    const { productCtx } = await import("@/lib/project/product");
+    const scenes = [1, 2, 3, 4].map((i) => ({ ...scene(i), dialogue: long(maxSyllables(1) + 5) }));
+    const generateContent = vi
+      .fn()
+      .mockResolvedValueOnce({ text: JSON.stringify({ scenes }) })
+      .mockResolvedValueOnce({ text: JSON.stringify(["a", "b", "c", "d"]) });
+    const ai = { models: { generateContent } } as unknown as GoogleGenAI;
+    const cfg = { ...config, productName: "", templateId: "y_tuong", idea: "mèo" };
+    await generateScript(ai, cfg, getTemplate("y_tuong")!, [], productCtx(cfg, []));
+    const shorten = JSON.stringify(generateContent.mock.calls[1][0].contents);
+    expect(shorten).not.toContain("giữ tên sản phẩm");
+    expect(JSON.stringify(generateContent.mock.calls[0][0].contents)).not.toMatch(/sản phẩm/i);
+  });
+
   it("asks once to shorten only the lines that are too long, and uses the shorter lines", async () => {
     const { maxSyllables } = await import("@/lib/project/prompts");
     const budget = maxSyllables(1);

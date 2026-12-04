@@ -4,5 +4,5 @@
   { "id": "truoc_sau", "name": "So sánh trước – sau", "description": "Vấn đề trước khi dùng và kết quả sau khi dùng", "scriptGuidance": "Cảnh đầu nêu vấn đề, các cảnh giữa dùng sản phẩm, cảnh cuối cho thấy kết quả rõ ràng, kêu gọi mua." },
   { "id": "ke_chuyen", "name": "Kể chuyện", "description": "Một câu chuyện ngắn đời thường có sản phẩm", "scriptGuidance": "Một tình huống đời thường có mở – thân – kết, sản phẩm xuất hiện tự nhiên như lời giải, kết bằng cảm xúc tích cực." },
   { "id": "pov_dung_thu", "name": "POV dùng thử", "description": "Góc nhìn người dùng đang trải nghiệm sản phẩm", "scriptGuidance": "Góc nhìn thứ nhất, tay cầm sản phẩm, thao tác dùng thử từng bước, lời thoại như đang nói với bạn bè." },
-  { "id": "y_tuong", "name": "Ý tưởng tự do", "description": "Video ngắn lấy view từ một câu ý tưởng", "scriptGuidance": "Video ngắn lấy lượt xem: câu móc trong 1–2 giây đầu, mỗi cảnh một khoảnh khắc đẹp hoặc bất ngờ, kết có dư âm. Nếu có sản phẩm thì để nó xuất hiện tự nhiên trong cảnh, không quảng cáo lộ liễu." }
+  { "id": "y_tuong", "name": "Ý tưởng tự do", "description": "Video ngắn lấy view từ một câu ý tưởng", "scriptGuidance": "Video ngắn lấy lượt xem: câu móc trong 1–2 giây đầu, mỗi cảnh một khoảnh khắc đẹp hoặc bất ngờ, kết có dư âm." }
 ]

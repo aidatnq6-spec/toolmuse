@@ -3,6 +3,7 @@ import { z } from "zod";
 import { env } from "@/lib/env";
 import type { ProjectConfig, Template } from "@/lib/project/options";
 import { buildScriptPrompt, maxSyllables, voiceLabel } from "@/lib/project/prompts";
+import { legacyCtx, type ProductCtx } from "@/lib/project/product";
 import { countSyllables } from "@/lib/project/speech";
 import { MSG, UserError, mapGoogleError } from "@/lib/google/errors";
 import { parseModelList, withModelFallback } from "@/lib/google/fallback";
@@ -36,7 +37,13 @@ const responseSchema = {
   required: ["globalStyle", "scenes"],
 };
 
-export async function generateScript(ai: GoogleGenAI, config: ProjectConfig, template: Template, refs: RefImage[]): Promise<Script> {
+export async function generateScript(
+  ai: GoogleGenAI,
+  config: ProjectConfig,
+  template: Template,
+  refs: RefImage[],
+  product: ProductCtx = legacyCtx(config),
+): Promise<Script> {
   let res;
   try {
     res = await withModelFallback(parseModelList(env.GEMINI_TEXT_MODEL), (model) => ai.models.generateContent({
@@ -46,7 +53,7 @@ export async function generateScript(ai: GoogleGenAI, config: ProjectConfig, tem
           role: "user",
           parts: [
             ...refs.map((r) => ({ inlineData: { mimeType: r.mime, data: r.data.toString("base64") } })),
-            { text: buildScriptPrompt(config, template) },
+            { text: buildScriptPrompt(config, template, new Date(), product) },
           ],
         },
       ],
@@ -67,7 +74,7 @@ export async function generateScript(ai: GoogleGenAI, config: ProjectConfig, tem
   if (parsed.scenes.length !== config.sceneCount) throw new UserError(MSG.badScript);
   const scenes = parsed.scenes.map((s) => ({ ...s, title: s.title.trim(), dialogue: config.dialogue ? s.dialogue.trim() : "" }));
   // Verbatim lines are the seller's own words: never rewritten, the Studio only warns.
-  if (config.dialogue && config.speechMode !== "nguyen_van") await shortenLongLines(ai, scenes, config);
+  if (config.dialogue && config.speechMode !== "nguyen_van") await shortenLongLines(ai, scenes, config, product);
   return { globalStyle: parsed.globalStyle.trim(), scenes };
 }
 
@@ -76,13 +83,15 @@ export async function generateScript(ai: GoogleGenAI, config: ProjectConfig, tem
  * gets its end swallowed. One extra call rewrites only the lines that are over; on any failure the
  * original lines stay (the Studio shows which ones are too long).
  */
-async function shortenLongLines(ai: GoogleGenAI, scenes: { dialogue: string }[], config: ProjectConfig): Promise<void> {
+async function shortenLongLines(ai: GoogleGenAI, scenes: { dialogue: string }[], config: ProjectConfig, product: ProductCtx): Promise<void> {
   const budget = maxSyllables(config.speechRate);
   const long = scenes.map((s, i) => ({ i, text: s.dialogue })).filter((x) => countSyllables(x.text) > budget);
   if (!long.length) return;
   const prompt = [
     `Rút gọn từng câu thoại tiếng Việt dưới đây để mỗi câu tối đa ${budget} âm tiết (đếm mỗi chữ là một âm tiết).`,
-    `Giữ ý chính, giữ ${voiceLabel(config)} và từ ngữ địa phương, giữ tên sản phẩm "${config.productName}".`,
+    product.name.trim()
+      ? `Giữ ý chính, giữ ${voiceLabel(config)} và từ ngữ địa phương, giữ tên sản phẩm "${product.name.trim()}".`
+      : `Giữ ý chính, giữ ${voiceLabel(config)} và từ ngữ địa phương.`,
     `Trả về JSON là mảng đúng ${long.length} chuỗi, cùng thứ tự.`,
     ...long.map((x, k) => `${k + 1}. ${x.text}`),
   ].join("\n");
