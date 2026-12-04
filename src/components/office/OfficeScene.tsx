@@ -154,6 +154,7 @@ function Room({ room, snapshot, selected, onSelect }: { room: RoomDef } & Office
             key={i}
             working={!!a?.working}
             label={a?.label ?? null}
+            errors={i === 0 ? (data?.errorCount ?? 0) : 0}
             seat={[dx, 0, dz + 0.75]}
             play={[seat.play[0], 0, seat.play[1]]}
             facing={Math.PI}

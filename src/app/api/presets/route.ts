@@ -6,7 +6,7 @@ import { ProjectConfigDraftSchema } from "@/lib/project/options";
 const Body = z.object({ name: z.string().trim().min(1, "Đặt tên cho mẫu").max(60), config: z.record(z.string(), z.unknown()) });
 
 /** Fields that belong to one video, never to a reusable preset. */
-const PER_VIDEO = ["idea", "productName", "verbatimScript"] as const;
+const PER_VIDEO = ["idea", "productName", "verbatimScript", "article", "articleUrl", "referenceUrl"] as const;
 
 export const GET = (req: Request) =>
   withUser(req, async (user) => {

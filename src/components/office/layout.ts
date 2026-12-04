@@ -44,6 +44,13 @@ export function agentsForRoom(id: RoomId, snap: OfficeSnapshot): AgentState[] {
     return [{ seat: 0, working: waiting > 0, label: waiting > 0 ? `${waiting} video chờ Anh` : null }];
   }
   const seats = roomById(id).seats.length;
+  // Nothing running, yet a project sits here: someone is making its images or clips by hand, e.g. in Google Flow.
+  const next = room.working.length || room.queued ? undefined : room.projects[0];
+  if (next && (id === "image" || id === "video")) {
+    const more = room.projectCount > 1 ? ` (+${room.projectCount - 1})` : "";
+    const label = `Chờ ${id === "image" ? "ảnh" : "clip"} ${next.scenesDone}/${next.scenesTotal} cảnh · ${next.title}${more}`;
+    return Array.from({ length: seats }, (_, seat) => ({ seat, working: false, label: seat === 0 ? label : null }));
+  }
   const overflow = Math.max(0, room.working.length - seats);
   return Array.from({ length: seats }, (_, seat) => {
     const job = room.working[seat];

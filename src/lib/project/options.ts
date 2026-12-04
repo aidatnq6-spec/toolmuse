@@ -48,6 +48,10 @@ const fields = {
   mood: z.enum(MOODS),
   idea: z.string().trim().max(2000),
   productName: z.string().trim().max(300),
+  /** Source material, when the video starts from an article or a sample video (uploaded samples are assets). */
+  article: z.string().trim().max(20_000, "Bài viết tối đa 20.000 ký tự").optional(),
+  articleUrl: z.string().trim().max(2000).optional(),
+  referenceUrl: z.string().trim().max(2000).optional(),
   dialogue: z.boolean(),
   region: z.enum(["bac", "nam", "tay"]),
   voice: z.enum(["nu", "nam"]),

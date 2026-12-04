@@ -5,7 +5,8 @@ import { ROOM_IDS, type OfficeSnapshot, type WorkingJob } from "@/lib/admin/offi
 const empty = (): OfficeSnapshot => ({
   generatedAt: "",
   draftCount: 0,
-  rooms: Object.fromEntries(ROOM_IDS.map((id) => [id, { projectCount: 0, queued: 0, working: [], projects: [] }])) as unknown as OfficeSnapshot["rooms"],
+  attention: [],
+  rooms: Object.fromEntries(ROOM_IDS.map((id) => [id, { projectCount: 0, errorCount: 0, queued: 0, working: [], projects: [] }])) as unknown as OfficeSnapshot["rooms"],
 });
 const job = (i: number, sceneIndex: number | null = i): WorkingJob => ({
   jobId: `j${i}`, userEmail: "thuy…@gmail.com", projectTitle: "Dê nỉ Tết", sceneIndex, startedAt: new Date().toISOString(),
@@ -17,6 +18,20 @@ describe("agentsForRoom", () => {
     for (const id of ROOM_IDS) expect(agentsForRoom(id, snap).every((a) => !a.working)).toBe(true);
     expect(agentsForRoom("video", snap)).toHaveLength(3);
     expect(agentsForRoom("script", snap)).toHaveLength(1);
+  });
+
+  it("says what an idle image or video agent is waiting for (work done by hand in Google Flow)", () => {
+    const snap = empty();
+    const p = { id: "p", title: "Mèo", userEmail: "a…@b.vn", mine: true, updatedAt: "", scenesDone: 2, scenesTotal: 4 };
+    snap.rooms.video.projects = [{ ...p, stage: "video" }, { ...p, id: "q", stage: "video" }];
+    snap.rooms.video.projectCount = 2;
+    expect(agentsForRoom("video", snap)[0]).toEqual({ seat: 0, working: false, label: "Chờ clip 2/4 cảnh · Mèo (+1)" });
+    expect(agentsForRoom("video", snap)[1].label).toBeNull();
+    snap.rooms.image.projects = [{ ...p, stage: "image" }];
+    snap.rooms.image.projectCount = 1;
+    expect(agentsForRoom("image", snap)[0].label).toBe("Chờ ảnh 2/4 cảnh · Mèo");
+    snap.rooms.video.working = [job(0)];
+    expect(agentsForRoom("video", snap)[1].label).toBeNull();
   });
 
   it("puts the script writer to work with a label naming the job", () => {

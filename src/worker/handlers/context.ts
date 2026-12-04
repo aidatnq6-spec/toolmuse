@@ -9,6 +9,8 @@ export type ProjectContext = {
   project: { id: string; userId: string; status: string; globalStyle: string };
   config: ProjectConfig;
   refs: { character: RefImage[]; product: RefImage[] };
+  /** Uploaded sample video to study, if any. */
+  referenceKey: string | null;
   /** Product name and which reference photos exist; decides the prompt mode. */
   product: ProductCtx;
 };
@@ -33,6 +35,7 @@ export async function loadProjectContext(projectId: string): Promise<ProjectCont
     project: { id: project.id, userId: project.userId, status: project.status, globalStyle: project.globalStyle },
     config: parsed.data,
     refs: { character: await load("character"), product: await load("product") },
+    referenceKey: project.assets.find((a) => a.kind === "reference")?.storageKey ?? null,
     product: productCtx(parsed.data, project.assets),
   };
 }

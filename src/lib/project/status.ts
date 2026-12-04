@@ -47,7 +47,7 @@ export type RenderDTO = {
 
 export type ProjectStatusDTO = {
   project: { id: string; title: string; status: string; config: Partial<ProjectConfig>; configValid: boolean; globalStyle: string; /** Name or product photo; per-scene "Có sản phẩm" only matters when true. */ hasProduct: boolean };
-  assets: { id: string; kind: "character" | "product" | "music" | "logo"; order: number; url: string }[];
+  assets: { id: string; kind: "character" | "product" | "music" | "logo" | "reference"; order: number; url: string }[];
   scenes: SceneDTO[];
   renders: RenderDTO[];
   scriptJob: { status: StepStatus; error?: string } | null;

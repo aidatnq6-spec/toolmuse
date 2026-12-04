@@ -57,3 +57,34 @@ describe("handleScript", () => {
     expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("draft");
   });
 });
+
+describe("handleScript with source material", () => {
+  const prompt = () => generateContent.mock.calls.at(-1)![0].contents[0].parts.at(-1).text as string;
+
+  it("puts a pasted article into the script prompt", async () => {
+    const { user, project } = await seedProject();
+    await db.project.update({ where: { id: project.id }, data: { config: { ...(project.config as object), article: "Giá phòng Hội An tăng" } } });
+    generateContent.mockResolvedValue({ text: scenes(4) });
+    const job = await db.job.create({ data: { userId: user.id, projectId: project.id, type: "script" } });
+    await handleScript(job, { apiKey: "k" });
+    expect(prompt()).toContain("Giá phòng Hội An tăng");
+  });
+
+  it("studies a YouTube sample first, then writes the script from the notes", async () => {
+    const { user, project } = await seedProject();
+    await db.project.update({ where: { id: project.id }, data: { config: { ...(project.config as object), referenceUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" } } });
+    generateContent.mockResolvedValueOnce({ text: "Mở đầu bằng câu hỏi lạ" }).mockResolvedValueOnce({ text: scenes(4) });
+    const job = await db.job.create({ data: { userId: user.id, projectId: project.id, type: "script" } });
+    await handleScript(job, { apiKey: "k" });
+    expect(prompt()).toContain("Mở đầu bằng câu hỏi lạ");
+  });
+
+  it("reports an unreadable article link and puts the project back", async () => {
+    const { user, project } = await seedProject();
+    await db.project.update({ where: { id: project.id }, data: { config: { ...(project.config as object), articleUrl: "http://127.0.0.1/x" } } });
+    const job = await db.job.create({ data: { userId: user.id, projectId: project.id, type: "script" } });
+    await expect(handleScript(job, { apiKey: "k" })).rejects.toMatchObject({ userMessage: expect.stringContaining("Không mở được link") });
+    expect(generateContent).not.toHaveBeenCalled();
+    expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("draft");
+  });
+});

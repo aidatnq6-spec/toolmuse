@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import type { OfficeRoom, OfficeSnapshot, RoomId } from "@/lib/admin/office";
+import { AttentionBar } from "@/components/office/AttentionBar";
 import { OfficeScene } from "@/components/office/OfficeScene";
 import { roomById } from "@/components/office/layout";
 
@@ -42,25 +44,28 @@ export default function OfficeView() {
   }, [hidden, load]);
 
   return (
-    <div className="flex flex-col gap-3 md:flex-row">
-      <div className="relative isolate h-[70vh] min-w-0 flex-1 overflow-hidden rounded-xl border border-border">
-        <OfficeScene snapshot={snap} selected={selected} onSelect={setSelected} paused={hidden} resetSignal={reset} />
-        <div className="absolute right-3 top-3 z-50 flex items-center gap-2">
-          {offline && <span className="rounded-full bg-red-400/20 px-2 py-0.5 text-[11px] text-red-300">Mất kết nối, đang thử lại…</span>}
-          <button
-            type="button"
-            onClick={() => {
-              setSelected(null);
-              setReset((n) => n + 1);
-            }}
-            className="rounded-full bg-card/90 px-3 py-1 text-xs font-semibold hover:text-accent"
-          >
-            Góc chuẩn
-          </button>
+    <div className="flex flex-col gap-3">
+      {snap && <AttentionBar items={snap.attention} />}
+      <div className="flex flex-col gap-3 md:flex-row">
+        <div className="relative isolate h-[70vh] min-w-0 flex-1 overflow-hidden rounded-xl border border-border">
+          <OfficeScene snapshot={snap} selected={selected} onSelect={setSelected} paused={hidden} resetSignal={reset} />
+          <div className="absolute right-3 top-3 z-50 flex items-center gap-2">
+            {offline && <span className="rounded-full bg-red-400/20 px-2 py-0.5 text-[11px] text-red-300">Mất kết nối, đang thử lại…</span>}
+            <button
+              type="button"
+              onClick={() => {
+                setSelected(null);
+                setReset((n) => n + 1);
+              }}
+              className="rounded-full bg-card/90 px-3 py-1 text-xs font-semibold hover:text-accent"
+            >
+              Góc chuẩn
+            </button>
+          </div>
+          {!snap && !offline && <p className="absolute inset-x-0 bottom-3 text-center text-xs text-muted">Đang tải dữ liệu…</p>}
         </div>
-        {!snap && !offline && <p className="absolute inset-x-0 bottom-3 text-center text-xs text-muted">Đang tải dữ liệu…</p>}
+        {selected && snap && <RoomPanel id={selected} room={snap.rooms[selected]} onClose={() => setSelected(null)} />}
       </div>
-      {selected && snap && <RoomPanel id={selected} room={snap.rooms[selected]} onClose={() => setSelected(null)} />}
     </div>
   );
 }
@@ -72,7 +77,13 @@ function RoomPanel({ id, room, onClose }: { id: RoomId; room: OfficeRoom; onClos
       <ul className="flex flex-col gap-1.5">
         {items.map((p) => (
           <li key={p.id} className="rounded-lg bg-card-2 px-2 py-1.5">
-            <p className="truncate text-sm font-medium">{p.title}</p>
+            {p.mine ? (
+              <Link href={`/du-an/${p.id}`} className="block truncate text-sm font-medium underline decoration-border underline-offset-2 hover:text-accent">
+                {p.title}
+              </Link>
+            ) : (
+              <p className="truncate text-sm font-medium">{p.title}</p>
+            )}
             <p className="text-[11px] text-muted">
               {p.userEmail} · {fmt(p.updatedAt)}
             </p>
