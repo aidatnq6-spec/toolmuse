@@ -41,7 +41,7 @@ export function OfficeScene(props: OfficeSceneProps) {
         <CameraRigControls {...props} />
       </Canvas>
       {snapshot && (
-        <div className="pointer-events-none absolute left-3 top-3 rounded-full bg-card/90 px-3 py-1 text-xs text-muted">
+        <div className="pointer-events-none absolute left-3 top-3 z-50 rounded-full bg-card/90 px-3 py-1 text-xs text-muted">
           Nháp: {snapshot.draftCount}
         </div>
       )}

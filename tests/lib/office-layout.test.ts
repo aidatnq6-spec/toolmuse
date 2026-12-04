@@ -41,11 +41,17 @@ describe("agentsForRoom", () => {
     expect(agents[2].label!.endsWith("(+2)")).toBe(true);
   });
 
-  it("has the boss at the desk exactly when something waits for review", () => {
+  it("has the boss at the desk exactly when a video waits for the boss's review", () => {
     const snap = empty();
     expect(agentsForRoom("review", snap)[0].working).toBe(false);
-    snap.rooms.review.changesCount = 1;
-    expect(agentsForRoom("review", snap)[0].working).toBe(true);
+    snap.rooms.review.projectCount = 2;
+    expect(agentsForRoom("review", snap)[0]).toMatchObject({ working: true, label: "2 video chờ Anh" });
+  });
+
+  it("lets the boss play while sent-back videos wait on their makers", () => {
+    const snap = empty();
+    snap.rooms.review.changesCount = 3;
+    expect(agentsForRoom("review", snap)[0].working).toBe(false);
   });
 
   it("has nobody in the finished-video store", () => {

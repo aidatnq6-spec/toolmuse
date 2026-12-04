@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import { maskEmail, projectStage, type StageInput } from "@/lib/admin/office";
 
 const sc = (imageStatus: string, videoStatus: string) => ({ imageStatus, videoStatus });
-const done = (reviewStatus: "pending" | "approved" | "changes_requested", outputKey: string | null = "k") => ({ status: "done", outputKey, reviewStatus });
-const p = (over: Partial<StageInput>): StageInput => ({ status: "scripted", scenes: [sc("done", "done")], latestRender: null, ...over });
+const done = (reviewStatus: "pending" | "approved" | "changes_requested") => ({ reviewStatus });
+const p = (over: Partial<StageInput>): StageInput => ({ status: "scripted", scenes: [sc("done", "done")], latestRender: null, latestDone: null, ...over });
 
 describe("projectStage", () => {
   it("is script while the script is being written, even with old scenes", () => {
@@ -21,20 +21,23 @@ describe("projectStage", () => {
   it("is video while a scene still lacks its clip", () => {
     expect(projectStage(p({ scenes: [sc("done", "done"), sc("done", "running")] }))).toBe("video");
   });
-  it("is render while the latest render is running", () => {
-    expect(projectStage(p({ latestRender: { status: "running", outputKey: null, reviewStatus: "pending" } }))).toBe("render");
+  it("is render while the latest render is running, even with an older finished video", () => {
+    expect(projectStage(p({ latestRender: { status: "running" }, latestDone: done("approved") }))).toBe("render");
   });
   it("is review for a finished render waiting for sign-off", () => {
-    expect(projectStage(p({ latestRender: done("pending") }))).toBe("review");
+    expect(projectStage(p({ latestRender: { status: "done" }, latestDone: done("pending") }))).toBe("review");
   });
   it("is changes when the boss sent it back", () => {
-    expect(projectStage(p({ latestRender: done("changes_requested") }))).toBe("changes");
+    expect(projectStage(p({ latestRender: { status: "done" }, latestDone: done("changes_requested") }))).toBe("changes");
   });
   it("is done once approved", () => {
-    expect(projectStage(p({ latestRender: done("approved") }))).toBe("done");
+    expect(projectStage(p({ latestRender: { status: "done" }, latestDone: done("approved") }))).toBe("done");
   });
-  it("goes back to render when the finished file was cleaned up", () => {
-    expect(projectStage(p({ latestRender: done("approved", null) }))).toBe("render");
+  it("goes back to render when no finished video still has its file", () => {
+    expect(projectStage(p({ latestRender: { status: "done" }, latestDone: null }))).toBe("render");
+  });
+  it("keeps an approved video when a later re-render failed", () => {
+    expect(projectStage(p({ latestRender: { status: "failed" }, latestDone: done("approved") }))).toBe("done");
   });
 });
 

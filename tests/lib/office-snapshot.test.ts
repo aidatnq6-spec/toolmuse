@@ -49,4 +49,23 @@ describe("buildOfficeSnapshot", () => {
     expect(emails.length).toBeGreaterThan(0);
     expect(emails.every((e) => e.includes("…"))).toBe(true);
   });
+
+  it("keeps an approved video on the shelf when a later re-render failed", async () => {
+    const { project } = await seedProject({ withAssets: false });
+    await seedScenes(project.id, 1, { imageStatus: "done", videoStatus: "done", videoKey: "v" });
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/a.mp4", reviewStatus: "approved", createdAt: new Date(Date.now() - 60_000) } });
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "failed" } });
+    const snap = await buildOfficeSnapshot();
+    expect(snap.rooms.done.projectCount).toBe(1);
+    expect(snap.rooms.render.projectCount).toBe(0);
+  });
+
+  it("does not leave a Google Flow project (clips, no images) in the image room", async () => {
+    const { project } = await seedProject({ withAssets: false });
+    await seedScenes(project.id, 2, { imageStatus: "idle", videoStatus: "done", videoKey: "v" });
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/a.mp4" } });
+    const snap = await buildOfficeSnapshot();
+    expect(snap.rooms.image.projectCount).toBe(0);
+    expect(snap.rooms.review.projectCount).toBe(1);
+  });
 });

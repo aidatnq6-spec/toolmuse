@@ -38,6 +38,11 @@ describe("withAdmin", () => {
   it("hides the route from non-admins with 404", async () => {
     expect((await withAdmin(req(await login("a@b.vn")), ok)).status).toBe(404);
   });
+  it("answers with a bare 404, not the app's JSON error that would reveal the route", async () => {
+    const res = await withAdmin(req(), ok);
+    expect(await res.text()).toBe("");
+    expect(res.headers.get("content-type")).toBeNull();
+  });
   it("runs the handler for an admin", async () => {
     expect((await withAdmin(req(await login("boss@muse.vn")), ok)).status).toBe(200);
   });

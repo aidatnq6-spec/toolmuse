@@ -9,7 +9,10 @@ export const ROOM_IDS: RoomId[] = ["script", "image", "video", "render", "review
 export type StageInput = {
   status: "draft" | "scripting" | "scripted" | "rendering" | "done";
   scenes: { imageStatus: string; videoStatus: string }[];
-  latestRender: { status: string; outputKey: string | null; reviewStatus: "pending" | "approved" | "changes_requested" } | null;
+  /** Newest render of any status: a queued/running one means the project is being merged. */
+  latestRender: { status: string } | null;
+  /** Newest finished render whose file still exists: its sign-off decides review/changes/done. */
+  latestDone: { reviewStatus: "pending" | "approved" | "changes_requested" } | null;
 };
 
 export function projectStage(p: StageInput): Stage {
@@ -18,9 +21,11 @@ export function projectStage(p: StageInput): Stage {
   // A scene with a clip is past the image step: Google Flow clips are uploaded without an image.
   if (p.scenes.some((s) => s.imageStatus !== "done" && s.videoStatus !== "done")) return "image";
   if (p.scenes.some((s) => s.videoStatus !== "done")) return "video";
-  const r = p.latestRender;
-  if (!r || r.status !== "done" || !r.outputKey) return "render";
-  return r.reviewStatus === "pending" ? "review" : r.reviewStatus === "approved" ? "done" : "changes";
+  const busy = p.latestRender?.status === "queued" || p.latestRender?.status === "running";
+  // A failed re-render doesn't undo an earlier finished video (same rule as the project list).
+  if (busy || !p.latestDone) return "render";
+  const r = p.latestDone.reviewStatus;
+  return r === "pending" ? "review" : r === "approved" ? "done" : "changes";
 }
 
 /** "thuyhanh7286@gmail.com" → "thuy…@gmail.com": enough to tell users apart, not to contact them. */
@@ -61,10 +66,19 @@ export async function buildOfficeSnapshot(now = new Date()): Promise<OfficeSnaps
         id: true, title: true, status: true, updatedAt: true,
         user: { select: { email: true } },
         scenes: { select: { imageStatus: true, videoStatus: true } },
-        renders: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true, outputKey: true, reviewStatus: true } },
+        renders: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true } },
       },
     }),
   ]);
+
+  // Newest finished render that still has its file, per project (a relation can't be selected twice above).
+  const finished = await db.render.findMany({
+    where: { projectId: { in: projects.map((p) => p.id) }, status: "done", outputKey: { not: null } },
+    orderBy: [{ projectId: "asc" }, { createdAt: "desc" }],
+    distinct: ["projectId"],
+    select: { projectId: true, reviewStatus: true },
+  });
+  const latestDone = new Map(finished.map((r) => [r.projectId, r]));
 
   const rooms = Object.fromEntries(
     ROOM_IDS.map((id) => [id, { projectCount: 0, queued: 0, working: [], projects: [], ...(id === "review" ? { changesCount: 0 } : {}) }]),
@@ -87,7 +101,7 @@ export async function buildOfficeSnapshot(now = new Date()): Promise<OfficeSnaps
 
   let draftCount = 0;
   for (const p of projects) {
-    const stage = projectStage({ status: p.status, scenes: p.scenes, latestRender: p.renders[0] ?? null });
+    const stage = projectStage({ status: p.status, scenes: p.scenes, latestRender: p.renders[0] ?? null, latestDone: latestDone.get(p.id) ?? null });
     if (stage === "draft") {
       draftCount++;
       continue;

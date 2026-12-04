@@ -43,9 +43,9 @@ export default function OfficeView() {
 
   return (
     <div className="flex flex-col gap-3 md:flex-row">
-      <div className="relative h-[70vh] min-w-0 flex-1 overflow-hidden rounded-xl border border-border">
+      <div className="relative isolate h-[70vh] min-w-0 flex-1 overflow-hidden rounded-xl border border-border">
         <OfficeScene snapshot={snap} selected={selected} onSelect={setSelected} paused={hidden} resetSignal={reset} />
-        <div className="absolute right-3 top-3 flex items-center gap-2">
+        <div className="absolute right-3 top-3 z-50 flex items-center gap-2">
           {offline && <span className="rounded-full bg-red-400/20 px-2 py-0.5 text-[11px] text-red-300">Mất kết nối, đang thử lại…</span>}
           <button
             type="button"

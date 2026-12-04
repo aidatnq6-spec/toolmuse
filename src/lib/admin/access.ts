@@ -3,7 +3,6 @@ import { notFound as pageNotFound } from "next/navigation";
 import type { User } from "@/generated/prisma/client";
 import { getSessionUser, SESSION_COOKIE, userFromRequest } from "@/lib/auth/session";
 import { env } from "@/lib/env";
-import { notFound } from "@/lib/http";
 
 /** `ADMIN_EMAILS`: comma-separated, case-insensitive. */
 export const parseAdminEmails = (raw: string) =>
@@ -20,8 +19,11 @@ export async function requireAdmin(): Promise<User> {
   return user;
 }
 
-/** Admin API routes: 404 (never 401) for everyone but admins. */
+/**
+ * Admin API routes: 404 (never 401) for everyone but admins. A bare 404, the same response Next gives when a
+ * route handler calls notFound(), not the app's JSON "Không tìm thấy" that only real routes return.
+ */
 export async function withAdmin(req: Request, fn: (user: User) => Promise<Response>): Promise<Response> {
   const user = await userFromRequest(req);
-  return user && isAdmin(user) ? fn(user) : notFound();
+  return user && isAdmin(user) ? fn(user) : new Response(null, { status: 404 });
 }

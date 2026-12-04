@@ -39,7 +39,8 @@ export type AgentState = { seat: number; working: boolean; label: string | null 
 export function agentsForRoom(id: RoomId, snap: OfficeSnapshot): AgentState[] {
   const room = snap.rooms[id];
   if (id === "review") {
-    const waiting = room.projectCount + (room.changesCount ?? 0);
+    // Only videos waiting for the boss; sent-back ones wait on their makers.
+    const waiting = room.projectCount;
     return [{ seat: 0, working: waiting > 0, label: waiting > 0 ? `${waiting} video chờ Anh` : null }];
   }
   const seats = roomById(id).seats.length;
