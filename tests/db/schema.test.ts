@@ -1,0 +1,35 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { db } from "@/lib/db";
+import { resetDb } from "../helpers/db";
+
+describe("schema", () => {
+  beforeEach(resetDb);
+
+  async function seed() {
+    const user = await db.user.create({ data: { email: "a@b.vn", passwordHash: "x" } });
+    const project = await db.project.create({ data: { userId: user.id, title: "P", config: {} } });
+    for (const index of [0, 1]) {
+      await db.scene.create({ data: { projectId: project.id, index, description: "d", camera: "c", action: "a", dialogue: "" } });
+    }
+    await db.asset.create({ data: { projectId: project.id, kind: "product", storageKey: "k", mime: "image/jpeg", order: 0 } });
+    await db.render.create({ data: { projectId: project.id, settings: {} } });
+    await db.job.create({ data: { userId: user.id, projectId: project.id, type: "script" } });
+    return project;
+  }
+
+  it("cascades scenes, assets, renders and jobs when a project is deleted", async () => {
+    const project = await seed();
+    await db.project.delete({ where: { id: project.id } });
+    expect(await db.scene.count()).toBe(0);
+    expect(await db.asset.count()).toBe(0);
+    expect(await db.render.count()).toBe(0);
+    expect(await db.job.count()).toBe(0);
+  });
+
+  it("rejects two scenes with the same index in one project", async () => {
+    const project = await seed();
+    await expect(
+      db.scene.create({ data: { projectId: project.id, index: 1, description: "d", camera: "c", action: "a", dialogue: "" } }),
+    ).rejects.toThrow();
+  });
+});

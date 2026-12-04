@@ -1,0 +1,141 @@
+import { describe, it, expect, beforeAll } from "vitest";
+import { mkdtempSync, existsSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter, ctaLayout } from "@/lib/media/ffmpeg";
+import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
+
+const dir = mkdtempSync(join(tmpdir(), "muse-ff-"));
+const p = (f: string) => join(dir, f);
+const settings = RenderSettingsSchema.parse({ subtitles: true, fontSize: "vua", position: "duoi", musicVolume: 0.15, speed: 1 });
+
+beforeAll(async () => {
+  // Two 2-second clips: one 720x1280 with a tone, one 1280x720 without audio (as Veo might return).
+  await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc=size=720x1280:rate=24:duration=2", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-shortest", "-pix_fmt", "yuv420p", p("a.mp4")]);
+  await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=2", "-pix_fmt", "yuv420p", p("b.mp4")]);
+  await runFfmpeg(["-y", "-f", "lavfi", "-i", "sine=frequency=220:duration=3", p("music.mp3")]);
+  await runFfmpeg(["-y", "-f", "lavfi", "-i", "sine=frequency=330:duration=1.5", p("voice.wav")]);
+}, 60_000);
+
+describe("probe", () => {
+  it("reads duration and whether there is audio", async () => {
+    expect(await probe(p("a.mp4"))).toMatchObject({ hasAudio: true });
+    const b = await probe(p("b.mp4"));
+    expect(b.hasAudio).toBe(false);
+    expect(b.duration).toBeCloseTo(2, 1);
+  });
+});
+
+describe("mergeScenes", () => {
+  it("normalises to 1080x1920, concatenates, burns subtitles and mixes music", async () => {
+    writeFileSync(p("subs.ass"), buildAss([{ dialogue: "Đẹp quá trời luôn á", durationSec: 2 }, { dialogue: "Mua liền nha", durationSec: 2 }], settings));
+    await mergeScenes({ clips: [p("a.mp4"), p("b.mp4")], assPath: p("subs.ass"), musicPath: p("music.mp3"), settings, out: p("out.mp4") });
+    expect(existsSync(p("out.mp4"))).toBe(true);
+    const info = await probe(p("out.mp4"));
+    expect(info.duration).toBeGreaterThan(3.8);
+    expect(info.duration).toBeLessThan(4.2);
+    expect(info).toMatchObject({ width: 1080, height: 1920, hasAudio: true, audioStreams: 1 });
+  }, 120_000);
+
+  it("uses voice-over audio in place of a clip's own audio and applies speed", async () => {
+    await mergeScenes({ clips: [p("a.mp4"), p("b.mp4")], audio: [p("voice.wav"), null], settings: { ...settings, speed: 1.25 }, out: p("fast.mp4") });
+    const info = await probe(p("fast.mp4"));
+    expect(info.duration).toBeGreaterThan(3.0);
+    expect(info.duration).toBeLessThan(3.4);
+  }, 120_000);
+});
+
+describe("videoFilterChain", () => {
+  it("speeds up the timeline before burning subtitles (ASS times are already divided by speed)", () => {
+    expect(videoFilterChain({ ...settings, speed: 1.25 }, true)).toBe("setpts=PTS/1.25,ass=subs.ass:fontsdir=fonts");
+    expect(videoFilterChain(settings, false)).toBe("null");
+  });
+});
+
+describe("Vietnamese subtitle glyphs", () => {
+  it("renders the line with Be Vietnam Pro and no missing glyphs", async () => {
+    writeFileSync(p("vi.ass"), buildAss([{ dialogue: "Đẹp quá trời luôn á, ưng dữ! Ơi, đường phố", durationSec: 2 }], settings));
+    const log = await renderSubtitleFrame(p("vi.ass"), p("frame.png"));
+    expect(existsSync(p("frame.png"))).toBe(true);
+    expect(log).toMatch(/Be Vietnam Pro/);
+    expect(log).not.toMatch(/Glyph 0x[0-9A-Fa-f]+ not found|failed to find any fallback/);
+  }, 60_000);
+});
+
+describe("merge v2", () => {
+  beforeAll(async () => {
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc=size=720x1280:rate=24:duration=2", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", "2", "-pix_fmt", "yuv420p", p("silent.mp4")]);
+    // 0.8 s silence, 1.2 s tone, 0.6 s silence
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc=size=720x1280:rate=24:duration=2.6", "-f", "lavfi", "-i",
+      "aevalsrc='if(between(t,0.8,2.0),0.5*sin(2*PI*440*t),0)':s=48000:d=2.6", "-pix_fmt", "yuv420p", "-shortest", p("speech.mp4")]);
+    const sharp = (await import("sharp")).default;
+    writeFileSync(p("product.png"), await sharp({ create: { width: 800, height: 800, channels: 3, background: "#e33" } }).png().toBuffer());
+    writeFileSync(p("logo.png"), await sharp({ create: { width: 1000, height: 1000, channels: 4, background: { r: 255, g: 255, b: 0, alpha: 0.8 } } }).png().toBuffer());
+  }, 60_000);
+
+  it("never trims an all-silent clip", async () => {
+    const b = await detectSpeechBounds(p("silent.mp4"));
+    expect(b.start).toBe(0);
+    expect(b.end).toBeCloseTo(2, 1);
+  });
+
+  it("finds where speech starts and ends", async () => {
+    const b = await detectSpeechBounds(p("speech.mp4"));
+    expect(b.start).toBeGreaterThan(0.6);
+    expect(b.start).toBeLessThan(0.95);
+    expect(b.end).toBeGreaterThan(1.85);
+    expect(b.end).toBeLessThan(2.2);
+  });
+
+
+  it("merges 16:9 with a 2.5 s CTA card, a logo, trimming and progress", async () => {
+    const progress: number[] = [];
+    await mergeScenes({
+      clips: [p("speech.mp4"), p("b.mp4")],
+      trim: [{ start: 0.8, end: 2.0 }, null],
+      mute: [false, true],
+      logoPath: p("logo.png"),
+      cta: { imagePath: p("product.png"), text: "Bấm giỏ hàng mua ngay" },
+      aspect: "16:9",
+      settings: RenderSettingsSchema.parse({ speed: 1.15 }),
+      out: p("v2.mp4"),
+      onProgress: (pct) => progress.push(pct),
+    });
+    const info = await probe(p("v2.mp4"));
+    expect(info).toMatchObject({ width: 1920, height: 1080, hasAudio: true });
+    expect(info.duration).toBeGreaterThan((1.2 + 2) / 1.15 + 2.5 - 0.25);
+    expect(info.duration).toBeLessThan((1.2 + 2) / 1.15 + 2.5 + 0.25);
+    expect(progress.length).toBeGreaterThan(0);
+    expect(Math.max(...progress)).toBeGreaterThanOrEqual(95);
+  }, 120_000);
+});
+
+describe("review fixes — CTA and logo", () => {
+  it("lays long CTA text out on two lines and shrinks the font to fit", () => {
+    const { lines, fontSize } = ctaLayout("Giảm ngay 50% cho 100 khách đầu tiên, bấm giỏ hàng mua ngay nhé", 1080, 1920);
+    expect(lines).toHaveLength(2);
+    const longest = Math.max(...lines.map((l) => l.length));
+    expect(fontSize * longest * 0.6).toBeLessThanOrEqual(1080 * 0.9);
+  });
+
+  it("bounds the logo by width and height", () => {
+    expect(logoFilter(1080, 1920)).toBe("scale=w=194:h=230:force_original_aspect_ratio=decrease");
+  });
+
+  it("renders a CTA containing % without failing", async () => {
+    await mergeScenes({
+      clips: [p("b.mp4")],
+      cta: { imagePath: p("product.png"), text: "Giảm 50% hôm nay \ chốt liền" },
+      settings: RenderSettingsSchema.parse({}),
+      out: p("pct.mp4"),
+    });
+    expect((await probe(p("pct.mp4"))).duration).toBeGreaterThan(4.2);
+  }, 120_000);
+});
+
+describe("ctaLayout keeps every letter", () => {
+  it("only collapses whitespace", () => {
+    expect(ctaLayout("Mua   sắm  sale sốc", 1080, 1920).lines.join(" ")).toBe("Mua sắm sale sốc");
+  });
+});
+

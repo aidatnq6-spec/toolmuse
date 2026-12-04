@@ -1,0 +1,58 @@
+# Production stack on one VPS: Caddy (HTTPS) → web; worker runs jobs; Postgres holds data and the job queue.
+# Files live in Cloudflare R2 (S3_* in .env). Usage: see docs/deploy.md
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: muse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: muse
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "muse"], interval: 5s, retries: 20 }
+
+  migrate:
+    build: .
+    image: muse:latest
+    env_file: .env
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+
+  web:
+    image: muse:latest
+    restart: unless-stopped
+    env_file: .env
+    command: ["npm", "run", "start"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    image: muse:latest
+    restart: unless-stopped
+    env_file: .env
+    # init forwards SIGTERM so the worker can stop gracefully; jobs cut off anyway are failed (retryable) on next start.
+    init: true
+    stop_grace_period: 60s
+    command: ["npx", "tsx", "src/worker/index.ts"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      MUSE_DOMAIN: ${MUSE_DOMAIN:?set MUSE_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+
+volumes:
+  pgdata: {}
+  caddy_data: {}
+  caddy_config: {}

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_USER: muse, POSTGRES_PASSWORD: muse, POSTGRES_DB: muse }
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data, ./scripts/dev-init-db.sql:/docker-entrypoint-initdb.d/init.sql:ro]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "muse"], interval: 5s, retries: 10 }
+  minio:
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment: { MINIO_ROOT_USER: minioadmin, MINIO_ROOT_PASSWORD: minioadmin }
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/data]
+    healthcheck: { test: ["CMD", "mc", "ready", "local"], interval: 5s, retries: 10 }
+  minio-init:
+    image: minio/mc
+    depends_on: { minio: { condition: service_healthy } }
+    entrypoint: ["sh", "-c", "mc alias set m http://minio:9000 minioadmin minioadmin && mc mb -p m/muse"]
+volumes: { pgdata: {}, miniodata: {} }
