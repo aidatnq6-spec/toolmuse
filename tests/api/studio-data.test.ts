@@ -121,6 +121,7 @@ describe("status DTO", () => {
     await db.render.create({ data: { projectId: project.id, settings: {}, status: "running", progress: 42, progressText: "Ghép video… 42%" } });
     const body = await (await getStatus(json("GET", await cookieFor(user.id)), ctx({ id: project.id }))).json();
     expect(body.project.globalStyle).toBe("GS");
+    expect(body.project.hasProduct).toBe(true);
     expect(body.scenes[0]).toMatchObject({ title: "T", hasProduct: true, muteOnMerge: true });
     expect(body.scenes[0].flowPrompt).toContain("\"lời\"");
     expect(body.scenes[0].flowPrompt).toContain("9:16");
@@ -134,6 +135,7 @@ describe("idea project without a product", () => {
     await db.project.update({ where: { id: project.id }, data: { config: { ...validConfig, productName: "", templateId: "y_tuong", idea: "cô gái dắt mèo" } } });
     await seedScenes(project.id, 2);
     const body = await (await getStatus(json("GET", await cookieFor(user.id)), ctx({ id: project.id }))).json();
+    expect(body.project.hasProduct).toBe(false);
     for (const s of body.scenes) {
       expect(s.flowPrompt).toBeTruthy();
       expect(s.flowImagePrompt).toBeTruthy();

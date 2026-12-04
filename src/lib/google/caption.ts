@@ -8,7 +8,7 @@ import { parseModelList, withModelFallback } from "@/lib/google/fallback";
 import { dateContext, upcomingTetYear, vnYear } from "@/lib/project/dates";
 import { offlineCaption } from "@/lib/project/offline";
 import type { ScriptScene } from "@/lib/google/script";
-import { legacyCtx, productCtx, promptMode, type ProductCtx } from "@/lib/project/product";
+import { legacyCtx, productCtx, productLabel, promptMode, type ProductCtx } from "@/lib/project/product";
 
 export { upcomingTetYear };
 
@@ -74,7 +74,7 @@ export function buildCaptionPrompt(config: ProjectConfig, scenes: ScriptScene[],
   return [
     "Viết caption đăng TikTok bằng tiếng Việt cho video bán hàng dưới đây.",
     `${dateContext(now)} Hashtag hoặc caption có năm thì phải dùng đúng năm này, không dùng năm đã qua.`,
-    `Sản phẩm: ${p.name.trim() || config.productName}. Bắt buộc nhắc tên sản phẩm.`,
+    p.name.trim() ? `Sản phẩm: ${p.name.trim()}. Bắt buộc nhắc tên sản phẩm.` : `Sản phẩm: ${productLabel(p)}.`,
     "Caption tối đa 300 ký tự, giọng thân thiện, có lời kêu gọi mua hàng, không dùng hashtag trong caption.",
     "Thêm 5 đến 10 hashtag liên quan (không dấu cách).",
     lines,

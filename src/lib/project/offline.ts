@@ -91,7 +91,7 @@ export function offlineCaption(c: ProjectConfig, now = new Date(), product: Prod
     return { caption, hashtags: normalizeHashtags(["xuhuong", "fyp", "viral", "trending"]) };
   }
   const tet = upcomingTetYear(now);
-  const caption = `${c.productName} xinh xắn, chất lượng, hợp trang trí và làm quà Tết ${tet}. Bấm giỏ hàng chốt đơn liền ${x.soft} ${x.call}!`;
+  const caption = `${productLabel(product)} xinh xắn, chất lượng, hợp trang trí và làm quà Tết ${tet}. Bấm giỏ hàng chốt đơn liền ${x.soft} ${x.call}!`;
   const tags = [slug(c.productName), "trangtritet", `tet${tet}`, "quatet", "xuhuong", "reviewsanpham", "muasam"];
   return { caption, hashtags: fixHashtagYears(normalizeHashtags(tags), now) };
 }

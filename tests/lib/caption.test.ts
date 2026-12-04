@@ -61,6 +61,13 @@ describe("caption modes", () => {
     `);
     expect(build(config, scenes, now, productCtx(config, [{ kind: "product" }]))).toBe(legacy);
   });
+  it("refers to the photo when a sales project has photos but no name", () => {
+    const cfg = { ...config, productName: "" };
+    const p = build(cfg, scenes, now, productCtx(cfg, [{ kind: "product" }]));
+    expect(p).not.toContain("Sản phẩm: .");
+    expect(p).toContain("sản phẩm trong ảnh tham chiếu");
+    expect(p).not.toContain("Bắt buộc nhắc tên sản phẩm");
+  });
   const noneCfg = { ...config, productName: "", templateId: "y_tuong", idea: "cô gái dắt mèo" };
   it("writes a curiosity caption without a product", () => {
     const p = build(noneCfg, scenes, now, productCtx(noneCfg, []));

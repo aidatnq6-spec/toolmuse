@@ -60,6 +60,15 @@ describe("offlineCaption", () => {
   });
 });
 
+describe("offline sales project with photos but no name", () => {
+  it("never leaves the product blank in the caption", () => {
+    const cfg = { ...config, productName: "" };
+    const { caption } = offlineCaption(cfg, now, productCtx(cfg, [{ kind: "product" }]));
+    expect(caption.startsWith(" ")).toBe(false);
+    expect(caption).toContain("sản phẩm trong ảnh tham chiếu");
+  });
+});
+
 describe("offline without a product", () => {
   const ideaCfg = ProjectConfigSchema.parse({ ...validConfig, productName: "", templateId: "y_tuong", idea: "cô gái dắt mèo đi dạo trên bãi biển", sceneCount: 3 });
   const none = productCtx(ideaCfg, []);

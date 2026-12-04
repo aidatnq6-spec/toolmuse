@@ -248,10 +248,13 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
         </button>
       )}
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
-        <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={scene.hasProduct} onChange={(e) => patch({ hasProduct: e.target.checked })} className="accent-yellow-400" />
-          Có sản phẩm
-        </label>
+        {/* Without a product the flag changes no prompt, but toggling it would still reset the scene's media. */}
+        {data.project.hasProduct && (
+          <label className="flex items-center gap-1.5">
+            <input type="checkbox" checked={scene.hasProduct} onChange={(e) => patch({ hasProduct: e.target.checked })} className="accent-yellow-400" />
+            Có sản phẩm
+          </label>
+        )}
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={scene.muteOnMerge} onChange={(e) => patch({ muteOnMerge: e.target.checked })} className="accent-yellow-400" />
           Tắt tiếng khi ghép
