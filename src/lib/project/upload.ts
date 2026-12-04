@@ -41,6 +41,13 @@ export function validateMusic(file: UploadFile): UploadCheck {
   return { ok: true, mime: kind };
 }
 
+/** Sample video to study: MP4 or MOV, at most 100 MB. */
+export function validateReferenceVideo(bytes: Buffer): UploadCheck {
+  if (bytes.length > 100 * MB) return { ok: false, message: "Video quá lớn (tối đa 100 MB)" };
+  if (bytes.length < 12 || ascii(bytes, 4, 8) !== "ftyp") return { ok: false, message: "Chỉ nhận video MP4 hoặc MOV" };
+  return { ok: true, mime: "video/mp4" };
+}
+
 /** JPEG, longest side ≤ 2048px, EXIF rotation applied. */
 export const normalizeImage = (bytes: Buffer): Promise<Buffer> =>
   sharp(bytes).rotate().resize({ width: 2048, height: 2048, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();

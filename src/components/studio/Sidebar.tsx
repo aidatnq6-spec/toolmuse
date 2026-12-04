@@ -101,7 +101,6 @@ export function Sidebar({
     setBusy(n);
     try {
       if (n === 1) {
-        if (!data.assets.some((a) => a.kind === "product")) throw new Error("Cần ít nhất 1 ảnh sản phẩm");
         const parsed = ProjectConfigSchema.safeParse({ ...cfg, verbatimScript: cfg.speechMode === "nguyen_van" ? cfg.verbatimScript : undefined });
         if (!parsed.success) {
           const field = String(parsed.error.issues[0]?.path[0] ?? "");

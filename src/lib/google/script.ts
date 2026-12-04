@@ -2,7 +2,7 @@ import { Type, type GoogleGenAI } from "@google/genai";
 import { z } from "zod";
 import { env } from "@/lib/env";
 import type { ProjectConfig, Template } from "@/lib/project/options";
-import { buildScriptPrompt, maxSyllables, voiceLabel } from "@/lib/project/prompts";
+import { buildScriptPrompt, maxSyllables, voiceLabel, type ScriptSource } from "@/lib/project/prompts";
 import { legacyCtx, type ProductCtx } from "@/lib/project/product";
 import { countSyllables } from "@/lib/project/speech";
 import { MSG, UserError, mapGoogleError } from "@/lib/google/errors";
@@ -43,6 +43,7 @@ export async function generateScript(
   template: Template,
   refs: RefImage[],
   product: ProductCtx = legacyCtx(config),
+  source: ScriptSource = {},
 ): Promise<Script> {
   let res;
   try {
@@ -53,7 +54,7 @@ export async function generateScript(
           role: "user",
           parts: [
             ...refs.map((r) => ({ inlineData: { mimeType: r.mime, data: r.data.toString("base64") } })),
-            { text: buildScriptPrompt(config, template, new Date(), product) },
+            { text: buildScriptPrompt(config, template, new Date(), product, source) },
           ],
         },
       ],

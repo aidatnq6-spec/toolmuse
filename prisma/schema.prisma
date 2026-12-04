@@ -28,6 +28,8 @@ enum AssetKind {
   product
   music
   logo
+  /// Someone else's video whose structure the script follows; never shown in the result.
+  reference
 }
 
 enum JobType {
