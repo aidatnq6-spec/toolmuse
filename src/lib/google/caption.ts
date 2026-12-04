@@ -123,7 +123,9 @@ export async function captionRender(ai: GoogleGenAI, renderId: string): Promise<
     include: { project: { include: { scenes: { orderBy: { index: "asc" } }, assets: { select: { kind: true } } } } },
   });
   const config = ProjectConfigSchema.parse(render.project.config);
-  const result = env.MEDIA_MODE === "offline" ? offlineCaption(config) : await generateCaption(ai, config, render.project.scenes, productCtx(config, render.project.assets));
+  const product = productCtx(config, render.project.assets);
+  const result =
+    env.MEDIA_MODE === "offline" ? offlineCaption(config, new Date(), product) : await generateCaption(ai, config, render.project.scenes, product);
   await db.render.update({ where: { id: renderId }, data: result });
   return result;
 }

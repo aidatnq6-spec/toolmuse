@@ -14,7 +14,7 @@ export async function handleScript(job: Job, ctx: HandlerCtx): Promise<void> {
     const template = getTemplate(config.templateId)!;
     const { globalStyle, scenes } =
       env.MEDIA_MODE === "offline"
-        ? offlineScript(config)
+        ? offlineScript(config, product)
         : await generateScript(googleClient(ctx.apiKey), config, template, [...refs.character, ...refs.product], product);
 
     await db.$transaction([

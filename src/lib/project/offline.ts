@@ -2,6 +2,7 @@ import type { ProjectConfig } from "@/lib/project/options";
 import type { Script } from "@/lib/google/script";
 import { fixHashtagYears, normalizeHashtags } from "@/lib/google/caption";
 import { upcomingTetYear } from "@/lib/project/dates";
+import { legacyCtx, productLabel, promptMode, type ProductCtx } from "@/lib/project/product";
 
 /**
  * MEDIA_MODE=offline: a template script and caption made without any Google call,
@@ -43,9 +44,10 @@ function splitVerbatim(text: string, n: number): string[] {
   return parts.map((p) => p.join(" "));
 }
 
-export function offlineScript(c: ProjectConfig): Script {
+export function offlineScript(c: ProjectConfig, product: ProductCtx = legacyCtx(c)): Script {
+  if (promptMode(c.templateId, product) !== "sales") return offlineIdeaScript(c, product);
   const x = PARTICLES[c.region];
-  const p = c.productName;
+  const p = productLabel(product);
   const n = c.sceneCount;
   const verbatim = c.speechMode === "nguyen_van" && c.verbatimScript ? splitVerbatim(c.verbatimScript, n) : null;
 
@@ -80,10 +82,54 @@ const slug = (s: string) =>
     .replace(/[^A-Za-z0-9]/g, "")
     .toLowerCase();
 
-export function offlineCaption(c: ProjectConfig, now = new Date()): { caption: string; hashtags: string[] } {
+export function offlineCaption(c: ProjectConfig, now = new Date(), product: ProductCtx = legacyCtx(c)): { caption: string; hashtags: string[] } {
   const x = PARTICLES[c.region];
+  const mode = promptMode(c.templateId, product);
+  if (mode !== "sales") {
+    const lead = c.idea.trim() || "Một khoảnh khắc nhỏ thôi mà thương ghê";
+    const caption = `${lead} — xem tới cuối ${x.soft} ${x.call}!${mode === "soft" ? " Món trong video: link ở giỏ hàng/bio." : ""}`;
+    return { caption, hashtags: normalizeHashtags(["xuhuong", "fyp", "viral", "trending"]) };
+  }
   const tet = upcomingTetYear(now);
   const caption = `${c.productName} xinh xắn, chất lượng, hợp trang trí và làm quà Tết ${tet}. Bấm giỏ hàng chốt đơn liền ${x.soft} ${x.call}!`;
   const tags = [slug(c.productName), "trangtritet", `tet${tet}`, "quatet", "xuhuong", "reviewsanpham", "muasam"];
   return { caption, hashtags: fixHashtagYears(normalizeHashtags(tags), now) };
+}
+
+const IDEA_TITLES = { first: "Mở đầu gây tò mò", middle: ["Khoảnh khắc đẹp", "Bất ngờ nhỏ", "Chậm lại một chút"], last: "Kết có dư âm" };
+const IDEA_MIDDLE = [
+  (x: Particles) => `Nhìn khoảnh khắc này mà thương ghê ${x.look}.`,
+  (x: Particles) => `Đi chậm lại một chút cho bình yên ${x.soft}.`,
+  (x: Particles) => `Có những ngày chỉ cần vậy thôi ${x.look}.`,
+];
+
+/** Idea template offline: scenes built from the idea; a product, if any, only shows up in one middle scene. */
+function offlineIdeaScript(c: ProjectConfig, product: ProductCtx): Script {
+  const x = PARTICLES[c.region];
+  const n = c.sceneCount;
+  const idea = c.idea.trim() || "một khoảnh khắc đời thường";
+  const soft = promptMode(c.templateId, product) === "soft";
+  const verbatim = c.speechMode === "nguyen_van" && c.verbatimScript ? splitVerbatim(c.verbatimScript, n) : null;
+  const who = c.faceMode === "pov" ? "Góc nhìn thứ nhất" : "Nhân vật";
+  const call = `${x.call[0].toUpperCase()}${x.call.slice(1)}`;
+
+  const scenes = Array.from({ length: n }, (_, i) => {
+    const isFirst = i === 0;
+    const isLast = i === n - 1 && n > 1;
+    const title = isFirst ? IDEA_TITLES.first : isLast ? IDEA_TITLES.last : IDEA_TITLES.middle[(i - 1) % IDEA_TITLES.middle.length];
+    const line = isFirst ? `${call}, xem cái này ${x.look}!` : isLast ? `Thấy hay thì thả tim ${x.soft} ${x.call}!` : IDEA_MIDDLE[(i - 1) % IDEA_MIDDLE.length](x);
+    const showsProduct = soft && i === Math.min(1, n - 1);
+    return {
+      title,
+      description: `${who} trong cảnh: ${idea}, ${title.toLowerCase()}${showsProduct ? `, có ${productLabel(product)} xuất hiện tự nhiên` : ""}, phong cách ${c.visualStyle.toLowerCase()}, ${c.mood.toLowerCase()}.`,
+      camera: isFirst ? "Trung cảnh" : isLast ? "Toàn cảnh" : "Cận cảnh",
+      action: "Nhân vật di chuyển tự nhiên",
+      dialogue: !c.dialogue ? "" : verbatim ? verbatim[i] : line,
+    };
+  });
+
+  return {
+    globalStyle: `${c.visualStyle}, ánh sáng tự nhiên, bối cảnh theo ý tưởng: ${idea}, thần thái ${c.mood.toLowerCase()}. (Kịch bản mẫu offline)`,
+    scenes,
+  };
 }

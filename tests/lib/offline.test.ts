@@ -3,6 +3,7 @@ import { offlineScript, offlineCaption } from "@/lib/project/offline";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { parseEnv } from "@/lib/env";
 import { validConfig } from "../helpers/fixtures";
+import { productCtx } from "@/lib/project/product";
 
 const config = ProjectConfigSchema.parse({ ...validConfig, productName: "Dê nỉ nhung", sceneCount: 4 });
 const now = new Date("2026-12-01T10:00:00+07:00");
@@ -56,5 +57,25 @@ describe("offlineCaption", () => {
     expect(c.hashtags.length).toBeLessThanOrEqual(10);
     expect(c.hashtags).toContain("#deninhung");
     expect(c.hashtags.join(" ")).toContain("2027");
+  });
+});
+
+describe("offline without a product", () => {
+  const ideaCfg = ProjectConfigSchema.parse({ ...validConfig, productName: "", templateId: "y_tuong", idea: "cô gái dắt mèo đi dạo trên bãi biển", sceneCount: 3 });
+  const none = productCtx(ideaCfg, []);
+  it("writes an idea script that never mentions a product", () => {
+    const s = offlineScript(ideaCfg, none);
+    expect(s.scenes).toHaveLength(3);
+    for (const sc of s.scenes) expect(sc.description).toContain("cô gái dắt mèo đi dạo trên bãi biển");
+    expect(JSON.stringify(s)).not.toMatch(/sản phẩm|giỏ hàng/i);
+  });
+  it("writes an idea caption with topic hashtags", () => {
+    const c = offlineCaption(ideaCfg, now, none);
+    expect(JSON.stringify(c)).not.toMatch(/sản phẩm|giỏ hàng/i);
+    expect(c.hashtags.length).toBeGreaterThan(0);
+  });
+  it("adds a light shop-link line on the idea template with a product", () => {
+    const soft = { ...ideaCfg, productName: "Váy hoa" };
+    expect(offlineCaption(soft, now, productCtx(soft, [])).caption).toContain("link ở giỏ hàng/bio");
   });
 });
