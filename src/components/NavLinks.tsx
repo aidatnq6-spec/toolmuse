@@ -8,6 +8,7 @@ const LINKS: { href: string; label: string; icon: IconName; admin?: true }[] = [
   { href: "/du-an", label: "Dự án", icon: "grid" },
   { href: "/video", label: "Video", icon: "play" },
   { href: "/quan-tri/van-phong", label: "Văn phòng 3D", icon: "office", admin: true },
+  { href: "/quan-tri/mau-dung", label: "Mẫu dựng", icon: "grid", admin: true },
   { href: "/cai-dat", label: "Cài đặt", icon: "tune" },
 ];
 

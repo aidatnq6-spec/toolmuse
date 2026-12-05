@@ -3,6 +3,10 @@ import { getUserKeyLast4 } from "@/lib/apikey";
 import { ApiKeyForm } from "@/components/ApiKeyForm";
 import { AppShell } from "@/components/AppShell";
 import { RunnerSettings } from "@/components/build/RunnerSettings";
+import { ComingSoon } from "@/components/library/ComingSoon";
+import { McpConnect } from "@/components/library/McpConnect";
+import { TemplateLibrary } from "@/components/library/TemplateLibrary";
+import { canUseLibrary } from "@/lib/library/access";
 
 export default async function SettingsPage() {
   const user = await requireUser();
@@ -24,6 +28,16 @@ export default async function SettingsPage() {
             Dùng khi dự án chọn “Nguồn tạo video: OpenRouter · Veo 3.1 Lite”. Tạo key tại openrouter.ai → Keys, nạp tiền tại openrouter.ai → Credits. Key được mã hóa.
           </p>
           <ApiKeyForm initialLast4={openrouterLast4} provider="openrouter" />
+        </section>
+        <section id="ket-noi-claude" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
+          <h2 className="font-bold">Kết nối Claude</h2>
+          <p className="text-sm text-muted">Nối Claude Code trên máy bạn với Muse để dựng video theo các mẫu trên Muse ngay trong lúc trò chuyện.</p>
+          <McpConnect />
+        </section>
+        <section id="mau-cua-toi" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
+          <h2 className="font-bold">Mẫu của tôi</h2>
+          <p className="text-sm text-muted">Skill dựng video của riêng bạn. Chỉ bạn thấy và dùng được.</p>
+          {canUseLibrary(user) ? <TemplateLibrary scope="mine" /> : <ComingSoon />}
         </section>
         <section id="may-dung" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
           <h2 className="font-bold">Máy dựng</h2>
