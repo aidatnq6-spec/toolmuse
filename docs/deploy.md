@@ -8,8 +8,23 @@ Hướng dẫn dựng Muse trên một máy chủ Linux (Ubuntu 24.04) cho kho�
 |---|---|
 | VPS 4 vCPU / 8 GB RAM / 80 GB SSD | Ubuntu 24.04, đã cài Docker + Docker Compose (`curl -fsSL https://get.docker.com \| sh`) |
 | Tên miền | Trỏ bản ghi A (ví dụ `app.muse.vn`) về IP của VPS |
-| Cloudflare R2 | Tạo bucket `muse` và một API token quyền *Object Read & Write* cho bucket đó |
+| Cloudflare R2 | Tạo bucket `muse` và một API token quyền *Object Read & Write* cho bucket đó. Thêm luật CORS (bên dưới) |
 | Mô hình Google | ID mô hình chốt từ bước thử nghiệm (`docs/superpowers/spikes/`) |
+
+**CORS cho R2.** Trình duyệt gửi zip mẫu dựng thẳng lên R2, nên bucket phải cho phép địa chỉ của Muse. Vào R2 › bucket `muse` › Settings › CORS Policy và dán đoạn sau, thay `https://app.muse.vn` bằng tên miền thật:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://app.muse.vn"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["content-type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Thiếu luật này thì nút **Tải zip mẫu** báo lỗi, dù mọi thứ khác vẫn chạy. Video Claude gửi qua cổng MCP đi bằng `curl`, không cần CORS.
 
 ## 2. Cài đặt lần đầu
 
@@ -61,6 +76,7 @@ Caddy tự xin chứng chỉ HTTPS. Mở `https://app.muse.vn/dang-nhap` để k
 3. Làm một video 1 cảnh từ đầu đến cuối.
 4. **Bấm "Tải video"**: file tải về phải có tên tiếng Việt đúng dấu (kiểm tra R2 trả đúng tên file — phần này chưa thử được trên máy phát triển).
 5. Xem video có phụ đề tiếng Việt đúng dấu.
+6. Nếu dùng thư viện mẫu: tải một zip mẫu ở **Quản trị › Mẫu dựng**. Thanh tiến độ chạy hết và hiện "Đã thêm phiên bản …". Đây là lần đầu trình duyệt gửi file thẳng lên R2, nên phần này chưa thử được trên máy phát triển.
 
 ## 4. Sao lưu cơ sở dữ liệu
 
