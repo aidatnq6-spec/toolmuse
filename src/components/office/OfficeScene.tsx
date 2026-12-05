@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Html, OrbitControls } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
+import { SceneLabel } from "@/components/office/SceneLabel";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import type { OfficeSnapshot, RoomId } from "@/lib/admin/office";
@@ -18,7 +19,7 @@ export type OfficeSceneProps = {
   resetSignal: number;
 };
 
-const HOME_CAMERA = new THREE.Vector3(16, 19, 19);
+const HOME_CAMERA = new THREE.Vector3(20, 24, 24);
 const HOME_TARGET = new THREE.Vector3(0, 0, 0);
 const WALL_H = 1.1;
 
@@ -28,12 +29,12 @@ export function OfficeScene(props: OfficeSceneProps) {
   return (
     <div className="relative size-full">
       <Canvas dpr={[1, 1.5]} frameloop={paused ? "never" : "always"} shadows={false} camera={{ position: HOME_CAMERA.toArray(), fov: 40 }}>
-        <color attach="background" args={["#11131a"]} />
+        <color attach="background" args={["#cbd2ec"]} />
         <ambientLight intensity={0.9} />
         <directionalLight position={[10, 18, 8]} intensity={1.4} />
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
           <planeGeometry args={[60, 40]} />
-          <meshStandardMaterial color="#1b2a1f" />
+          <meshStandardMaterial color="#b9c2e2" />
         </mesh>
         {ROOMS.map((room) => (
           <Room key={room.id} room={room} {...props} />
@@ -117,11 +118,11 @@ function Room({ room, snapshot, selected, onSelect }: { room: RoomDef } & Office
         onPointerOut={() => (document.body.style.cursor = "")}
       >
         <planeGeometry args={[ROOM_SIZE, ROOM_SIZE]} />
-        <meshStandardMaterial color={isSelected ? "#3a3f52" : "#2a2e3b"} />
+        <meshStandardMaterial color={isSelected ? "#ffffff" : "#e3e7f5"} />
       </mesh>
       <Walls color={room.color} half={half} />
 
-      <Html position={[0, 0.4, half - 0.7]} center zIndexRange={[40, 30]}>
+      <SceneLabel position={[0, 0.4, half - 0.7]} zIndex={40}>
         <button
           type="button"
           onClick={() => onSelect(room.id)}
@@ -132,7 +133,7 @@ function Room({ room, snapshot, selected, onSelect }: { room: RoomDef } & Office
           <span className="block text-sm font-bold">{room.title}</span>
           <span className="block text-[11px] opacity-80">{sign}</span>
         </button>
-      </Html>
+      </SceneLabel>
 
       <RoomProps room={room} approved={room.id === "done" ? (data?.projectCount ?? 0) : 0} />
 
