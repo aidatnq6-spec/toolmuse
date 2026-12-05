@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { GET as getRunners, POST as createToken } from "@/app/api/runners/route";
 import { POST as heartbeat } from "@/app/api/runner/heartbeat/route";
+import { PUT as setHidden } from "@/app/api/runners/templates/[templateId]/route";
+import { POST as sendBuild } from "@/app/api/builds/route";
 import { db } from "@/lib/db";
 import { resetDb } from "../helpers/db";
-import { authedUser } from "../helpers/auth";
+import { authedUser, ctx } from "../helpers/auth";
 import { bearer, concept02, machine } from "../helpers/build";
 
 beforeEach(resetDb);
@@ -85,5 +87,30 @@ describe("POST /api/runner/heartbeat", () => {
     expect(after.error).toBe("Máy dựng khởi động lại giữa chừng, vui lòng gửi lại");
     expect(after.finishedAt).not.toBeNull();
     expect((await db.build.findUniqueOrThrow({ where: { id: theirs.id } })).status).toBe("running");
+  });
+});
+
+describe("PUT /api/runners/templates/[id]", () => {
+  const hide = (cookie: string, id: string, hidden: boolean) =>
+    setHidden(new Request("http://localhost/x", { method: "PUT", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ hidden }) }), ctx({ templateId: id }));
+
+  it("hides a template from the list and from sending, and shows it again", async () => {
+    const { user, cookie } = await authedUser();
+    const token = await newToken(cookie);
+    await beat(token, okBody);
+    expect(await (await hide(cookie, concept02.id, true)).json()).toEqual({ hidden: true });
+    await hide(cookie, concept02.id, true);
+    expect((await db.runner.findUniqueOrThrow({ where: { userId: user.id } })).hiddenTemplates).toEqual([concept02.id]);
+    expect((await (await getRunners(userReq(cookie))).json()).runner.templates[0].hidden).toBe(true);
+    const send = await sendBuild(new Request("http://localhost/x", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ templateId: concept02.id, folder: "E:/x" }) }));
+    expect(send.status).toBe(400);
+
+    await hide(cookie, concept02.id, false);
+    expect((await (await getRunners(userReq(cookie))).json()).runner.templates[0].hidden).toBe(false);
+  });
+
+  it("answers 404 without a runner", async () => {
+    const { cookie } = await authedUser();
+    expect((await hide(cookie, concept02.id, true)).status).toBe(404);
   });
 });
