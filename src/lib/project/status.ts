@@ -1,3 +1,4 @@
+import type { Render } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { buildFlowImagePrompt, buildFlowPrompt } from "@/lib/project/flow";
@@ -63,6 +64,22 @@ const url = (key: string | null | undefined, name?: string) => (key ? signedUrl(
 
 const slug = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video";
 
+/** One render as the UI shows it, with short-lived signed URLs (download named after the project). */
+export const renderDTO = async (r: Render, projectTitle: string): Promise<RenderDTO> => ({
+  id: r.id,
+  status: r.status,
+  videoUrl: r.status === "done" ? await url(r.outputKey) : undefined,
+  downloadUrl: r.status === "done" ? await url(r.outputKey, `${slug(projectTitle)}.mp4`) : undefined,
+  caption: r.caption,
+  hashtags: r.hashtags,
+  error: r.error ?? undefined,
+  progress: r.progress,
+  progressText: r.progressText ?? undefined,
+  expired: r.status === "done" && !r.outputKey,
+  review: { status: r.reviewStatus, note: r.reviewNote, reviewedAt: r.reviewedAt?.toISOString() ?? null },
+  createdAt: r.createdAt.toISOString(),
+});
+
 /** Everything the wizard needs, with short-lived signed URLs. Null if the project is not the user's. */
 export async function getProjectStatus(userId: string, projectId: string): Promise<ProjectStatusDTO | null> {
   const project = await db.project.findFirst({
@@ -105,22 +122,7 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
         error: s.error ?? undefined,
       })),
     ),
-    renders: await Promise.all(
-      project.renders.map(async (r) => ({
-        id: r.id,
-        status: r.status,
-        videoUrl: r.status === "done" ? await url(r.outputKey) : undefined,
-        downloadUrl: r.status === "done" ? await url(r.outputKey, `${slug(project.title)}.mp4`) : undefined,
-        caption: r.caption,
-        hashtags: r.hashtags,
-        error: r.error ?? undefined,
-        progress: r.progress,
-        progressText: r.progressText ?? undefined,
-        expired: r.status === "done" && !r.outputKey,
-        review: { status: r.reviewStatus, note: r.reviewNote, reviewedAt: r.reviewedAt?.toISOString() ?? null },
-        createdAt: r.createdAt.toISOString(),
-      })),
-    ),
+    renders: await Promise.all(project.renders.map((r) => renderDTO(r, project.title))),
     scriptJob: project.jobs[0] ? { status: project.jobs[0].status, error: project.jobs[0].error ?? undefined } : null,
     costEstimate: parsed.success ? estimateVideoCost(parsed.data) : null,
     speechBudget: config.dialogue === false ? null : speechBudget(env.SCENE_SECONDS, config.speechRate ?? 1),
