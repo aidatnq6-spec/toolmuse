@@ -1,6 +1,9 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { sortTemplates, templateFromSkill, type TemplateInfo } from "@/lib/build/catalog";
+import { sortTemplates, templateFromSkill, TemplateInfoSchema, type TemplateInfo } from "@/lib/build/catalog";
+
+/** Muse accepts at most this many templates in one heartbeat. */
+const MAX_TEMPLATES = 200;
 
 const read = (path: string) => readFile(path, "utf8").catch(() => undefined);
 
@@ -15,5 +18,12 @@ export async function scanSkills(skillsDir: string): Promise<TemplateInfo[]> {
         return isDir ? templateFromSkill(e.name, { conceptJson: await read(join(skillsDir, e.name, "concept.json")), skillMd: await read(join(skillsDir, e.name, "SKILL.md")) }) : null;
       }),
   );
-  return sortTemplates(found.filter((t): t is TemplateInfo => t !== null));
+  // One skill Muse would refuse must not make the whole heartbeat fail: leave it out.
+  const valid = found.filter((t): t is TemplateInfo => {
+    if (t === null) return false;
+    if (TemplateInfoSchema.safeParse(t).success) return true;
+    console.error(`[runner] bỏ qua skill "${t.id.slice(0, 100)}": thông tin trong concept.json / SKILL.md quá dài hoặc thiếu`);
+    return false;
+  });
+  return sortTemplates(valid).slice(0, MAX_TEMPLATES);
 }

@@ -1,18 +1,25 @@
 import { db } from "@/lib/db";
 import { jsonError, notFound, withUser } from "@/lib/http";
-import { CANCELLED } from "@/lib/build/status";
+import { CANCELLED, LOST_AFTER_MS } from "@/lib/build/status";
+import { releaseProjects } from "@/lib/build/runner-builds";
 
 type Ctx = { params: Promise<{ buildId: string }> };
 
-/** Stop a build: a waiting one at once; a running one when the build machine next reports in. */
+/**
+ * Stop a build: a waiting one at once; a running one when the build machine next reports in,
+ * or at once if the build machine has been silent too long to ever report.
+ */
 export const POST = (req: Request, { params }: Ctx) =>
   withUser(req, async (user) => {
     const build = await db.build.findFirst({ where: { id: (await params).buildId, userId: user.id } });
     if (!build) return notFound();
-    if (build.status === "queued") {
-      const { count } = await db.build.updateMany({ where: { id: build.id, status: "queued" }, data: { status: "cancelled", error: CANCELLED, finishedAt: new Date() } });
+    const runner = build.runnerId ? await db.runner.findUnique({ where: { id: build.runnerId }, select: { lastSeenAt: true } }) : null;
+    const lost = !runner?.lastSeenAt || Date.now() - runner.lastSeenAt.getTime() > LOST_AFTER_MS;
+    const now: ("queued" | "running")[] = build.status === "queued" ? ["queued"] : build.status === "running" && lost ? ["running"] : [];
+    if (now.length) {
+      const { count } = await db.build.updateMany({ where: { id: build.id, status: { in: now } }, data: { status: "cancelled", error: CANCELLED, finishedAt: new Date() } });
       if (count) {
-        await db.project.updateMany({ where: { id: build.projectId, status: "rendering" }, data: { status: "draft" } });
+        await releaseProjects([build.projectId]);
         return Response.json({ ok: true });
       }
     }

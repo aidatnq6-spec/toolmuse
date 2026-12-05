@@ -2,7 +2,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, notFound } from "@/lib/http";
 import { withRunner } from "@/lib/build/runner-auth";
-import { runningBuildOf } from "@/lib/build/runner-builds";
+import { releaseProjects, runningBuildOf } from "@/lib/build/runner-builds";
 import { CANCELLED } from "@/lib/build/status";
 
 type Ctx = { params: Promise<{ buildId: string }> };
@@ -22,6 +22,6 @@ export const POST = (req: Request, { params }: Ctx) =>
         ? { status: "cancelled", error: CANCELLED, finishedAt: new Date() }
         : { status: "failed", error: body.data.error, finishedAt: new Date() },
     });
-    if (!build.cancelRequested) await db.project.updateMany({ where: { id: build.projectId, status: "rendering" }, data: { status: "draft" } });
+    await releaseProjects([build.projectId]);
     return Response.json({ ok: true });
   });

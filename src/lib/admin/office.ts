@@ -17,7 +17,12 @@ export type StageInput = {
 
 export function projectStage(p: StageInput): Stage {
   if (p.status === "scripting") return "script";
-  if (!p.scenes.length) return "draft";
+  if (!p.scenes.length) {
+    // A "Mẫu dựng" project has no scenes: the build machine sends the finished video straight in.
+    if (!p.latestDone) return "draft";
+    const r = p.latestDone.reviewStatus;
+    return r === "pending" ? "review" : r === "approved" ? "done" : "changes";
+  }
   // A scene with a clip is past the image step: Google Flow clips are uploaded without an image.
   if (p.scenes.some((s) => s.imageStatus !== "done" && s.videoStatus !== "done")) return "image";
   if (p.scenes.some((s) => s.videoStatus !== "done")) return "video";

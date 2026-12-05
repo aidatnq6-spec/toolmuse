@@ -28,6 +28,15 @@ describe("scanSkills", () => {
     expect((await scanSkills(dir)).map((t) => t.id)).toEqual(["concept-10"]);
   });
 
+  it("drops a template Muse would refuse, and keeps the rest", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "skills-"));
+    await mkdir(join(dir, "ok"));
+    await writeFile(join(dir, "ok", "SKILL.md"), "---\nname: ok\ndescription: tốt\n---\n");
+    await mkdir(join(dir, "bad"));
+    await writeFile(join(dir, "bad", "concept.json"), JSON.stringify({ id: "bad", badge: "x".repeat(101) }));
+    expect((await scanSkills(dir)).map((t) => t.id)).toEqual(["ok"]);
+  });
+
   it("answers an empty list for a missing folder", async () => {
     expect(await scanSkills(join(tmpdir(), "khong-co-thu-muc-nay-123"))).toEqual([]);
   });

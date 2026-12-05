@@ -3,11 +3,12 @@ import { POST as claim } from "@/app/api/runner/claim/route";
 import { POST as progress } from "@/app/api/runner/builds/[buildId]/progress/route";
 import { POST as fail } from "@/app/api/runner/builds/[buildId]/fail/route";
 import { POST as cancel } from "@/app/api/builds/[buildId]/cancel/route";
+import { POST as heartbeat } from "@/app/api/runner/heartbeat/route";
 import { db } from "@/lib/db";
 import { newRunnerToken } from "@/lib/build/runner-auth";
 import { resetDb } from "../helpers/db";
 import { authedUser, ctx } from "../helpers/auth";
-import { bearer, concept02 } from "../helpers/build";
+import { bearer, concept02, machine } from "../helpers/build";
 
 beforeEach(resetDb);
 
@@ -16,7 +17,7 @@ async function setup(email = "a@b.vn") {
   const { token, hash } = newRunnerToken();
   const runner = await db.runner.create({ data: { userId: user.id, tokenHash: hash, templates: [concept02], lastSeenAt: new Date() } });
   const queue = async (createdAt = new Date()) => {
-    const p = await db.project.create({ data: { userId: user.id, title: "P", config: {}, buildTemplateId: concept02.id } });
+    const p = await db.project.create({ data: { userId: user.id, title: "P", config: {}, status: "rendering", buildTemplateId: concept02.id } });
     return db.build.create({ data: { userId: user.id, projectId: p.id, templateId: concept02.id, templateName: concept02.name, input: { folder: "E:\DEMO 03" }, createdAt } });
   };
   return { user, cookie, token, runner, queue };
@@ -118,5 +119,37 @@ describe("POST /api/runner/builds/[id]/fail", () => {
     expect((await failAs(a.token, q.id, "Thiếu thư mục")).status).toBe(200);
     expect(await db.build.findUniqueOrThrow({ where: { id: q.id } })).toMatchObject({ status: "failed", error: "Thiếu thư mục" });
     expect((await failAs(a.token, q.id, "lần hai")).status).toBe(404);
+  });
+});
+
+describe("a build that ends always frees its project", () => {
+  const projectOf = async (buildId: string) => (await db.project.findFirstOrThrow({ where: { builds: { some: { id: buildId } } } })).status;
+
+  it("stopped while running", async () => {
+    const a = await setup();
+    const q = await a.queue();
+    await claimAs(a.token);
+    await cancelAs(a.cookie, q.id);
+    await failAs(a.token, q.id, "bị dừng");
+    expect(await projectOf(q.id)).toBe("draft");
+  });
+
+  it("failed because the runner restarted", async () => {
+    const a = await setup();
+    const q = await a.queue();
+    await claimAs(a.token);
+    await heartbeat(bearer(a.token, { name: "M", startup: true, machine, templates: [concept02] }));
+    expect((await db.build.findUniqueOrThrow({ where: { id: q.id } })).status).toBe("failed");
+    expect(await projectOf(q.id)).toBe("draft");
+  });
+
+  it("stopped while the runner is lost: ends at once instead of waiting forever", async () => {
+    const a = await setup();
+    const q = await a.queue();
+    await claimAs(a.token);
+    await db.runner.update({ where: { id: a.runner.id }, data: { lastSeenAt: new Date(Date.now() - 6 * 60_000) } });
+    expect((await cancelAs(a.cookie, q.id)).status).toBe(200);
+    expect(await db.build.findUniqueOrThrow({ where: { id: q.id } })).toMatchObject({ status: "cancelled", error: "Đã dừng theo yêu cầu" });
+    expect(await projectOf(q.id)).toBe("draft");
   });
 });

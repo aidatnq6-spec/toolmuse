@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { jsonError } from "@/lib/http";
 import { TemplateInfoSchema } from "@/lib/build/catalog";
 import { withRunner } from "@/lib/build/runner-auth";
+import { releaseProjects } from "@/lib/build/runner-builds";
 import { RESTARTED } from "@/lib/build/status";
 
 const Body = z.object({
@@ -19,10 +20,13 @@ export const POST = (req: Request) =>
     if (!body.success) return jsonError("Dữ liệu máy dựng không hợp lệ", 400);
     const { name, startup, machine, templates } = body.data;
     await db.runner.update({ where: { id: runner.id }, data: { name, machine, templates, lastSeenAt: new Date() } });
-    if (startup)
+    if (startup) {
+      const dead = await db.build.findMany({ where: { runnerId: runner.id, status: "running" }, select: { id: true, projectId: true } });
       await db.build.updateMany({
-        where: { runnerId: runner.id, status: "running" },
+        where: { id: { in: dead.map((b) => b.id) }, status: "running" },
         data: { status: "failed", error: RESTARTED, finishedAt: new Date() },
       });
+      await releaseProjects(dead.map((b) => b.projectId));
+    }
     return Response.json({ ok: true });
   });
