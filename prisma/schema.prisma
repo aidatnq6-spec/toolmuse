@@ -54,6 +54,8 @@ model User {
   builds       Build[]
   templates    Template[]
   mcpKey       McpKey?
+  orders       Order[]
+  entitlements Entitlement[]
 }
 
 model Session {
@@ -288,4 +290,85 @@ model McpKey {
   tokenHash  String    @unique
   lastUsedAt DateTime?
   createdAt  DateTime  @default(now())
+}
+
+/** A subscription plan; price and days are copied into each order when it is made. */
+model Plan {
+  id       String  @id @default(cuid())
+  code     String  @unique
+  name     String
+  priceVnd Int
+  days     Int
+  enabled  Boolean @default(true)
+  sort     Int
+  orders   Order[]
+}
+
+/** A purchase waiting for (or settled by) a bank transfer whose content carries `code`. */
+model Order {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId    String
+  plan      Plan      @relation(fields: [planId], references: [id])
+  code      String    @unique
+  amountVnd Int
+  days      Int
+  /** pending | paid | cancelled ("expired" is pending past expiresAt, computed, never stored) */
+  status    String    @default("pending")
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  paidAt    DateTime?
+  paymentId String?   @unique
+  payments  Payment[]
+
+  @@index([userId, status])
+}
+
+/** A bank transaction received from the payment provider. Kept even when its user is deleted. */
+model Payment {
+  id           String   @id @default(cuid())
+  provider     String
+  providerTxId String
+  amountVnd    Int
+  content      String
+  code         String?
+  bankRef      String?
+  txAt         DateTime
+  receivedAt   DateTime @default(now())
+  /** webhook | poll | manual */
+  via          String
+  /** matched | review | refunded | ignored */
+  status       String
+  orderId      String?
+  order        Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  reason       String?
+  note         String?
+
+  @@unique([provider, providerTxId])
+  @@index([status])
+  @@index([bankRef])
+}
+
+/** A period of library access. A user's access ends at the latest endsAt. */
+model Entitlement {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /** trial | paid | gift */
+  kind      String
+  startsAt  DateTime
+  endsAt    DateTime
+  orderId   String?  @unique
+  paymentId String?
+  grantedBy String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, endsAt])
+}
+
+/** Highest provider transaction id already polled. */
+model BillingCursor {
+  provider String @id
+  lastTxId String
 }
