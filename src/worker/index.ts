@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { getBoss, JOB_TYPES, queueName, send, stopQueue, type QueueMessage } from "@/lib/jobs/queue";
 import { runJob } from "@/worker/runner";
-import { recoverInterruptedJobs } from "@/worker/recovery";
+import { failOverdueMcpBuilds, recoverInterruptedJobs } from "@/worker/recovery";
 import { cleanupOldMedia } from "@/worker/handlers/cleanup";
 import "@/worker/registry";
 
@@ -15,10 +15,11 @@ const QUEUED_STALE_MS = 3 * 60 * MIN;
 async function main() {
   // Only one worker runs, so at start-up nothing can legitimately be running: fail leftovers from a crash or deploy.
   await recoverInterruptedJobs({ runningOlderThanMs: 0, queuedOlderThanMs: QUEUED_STALE_MS });
-  const sweeper = setInterval(
-    () => recoverInterruptedJobs({ runningOlderThanMs: RUNNING_STALE_MS, queuedOlderThanMs: QUEUED_STALE_MS }).catch((e) => console.error("[recovery]", e)),
-    5 * MIN,
-  );
+  await failOverdueMcpBuilds();
+  const sweeper = setInterval(() => {
+    recoverInterruptedJobs({ runningOlderThanMs: RUNNING_STALE_MS, queuedOlderThanMs: QUEUED_STALE_MS }).catch((e) => console.error("[recovery]", e));
+    failOverdueMcpBuilds().catch((e) => console.error("[recovery]", e));
+  }, 5 * MIN);
 
   const boss = await getBoss();
   for (const type of JOB_TYPES) {

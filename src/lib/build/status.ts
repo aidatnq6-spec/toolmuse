@@ -34,6 +34,8 @@ export type BuildViewDTO = {
     templateId: string;
     templateName: string;
     status: "queued" | "running" | "done" | "failed" | "cancelled";
+    /** "runner": the build machine; "mcp": Claude Code through /api/mcp. */
+    source: "runner" | "mcp";
     step: string | null;
     log: string[];
     error: string | null;
@@ -71,7 +73,12 @@ export async function getBuildView(userId: string, projectId: string, now = new 
       cancelRequested: build.cancelRequested,
       startedAt: build.startedAt?.toISOString() ?? null,
       finishedAt: build.finishedAt?.toISOString() ?? null,
-      runnerLost: build.status === "running" && (!lastSeen || now.getTime() - lastSeen.getTime() > LOST_AFTER_MS),
+      source: build.source === "mcp" ? "mcp" : "runner",
+      runnerLost:
+        build.status === "running" &&
+        (build.source === "mcp"
+          ? !build.lastReportAt || now.getTime() - build.lastReportAt.getTime() > MCP_LOST_AFTER_MS
+          : !lastSeen || now.getTime() - lastSeen.getTime() > LOST_AFTER_MS),
     },
     runnerOnline: runnerOnline(lastSeen, now),
     render: render ? await renderDTO(render, project.title) : null,

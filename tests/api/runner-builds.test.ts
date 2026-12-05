@@ -5,6 +5,7 @@ import { POST as fail } from "@/app/api/runner/builds/[buildId]/fail/route";
 import { POST as cancel } from "@/app/api/builds/[buildId]/cancel/route";
 import { POST as heartbeat } from "@/app/api/runner/heartbeat/route";
 import { db } from "@/lib/db";
+import { getBuildView } from "@/lib/build/status";
 import { newRunnerToken } from "@/lib/build/runner-auth";
 import { resetDb } from "../helpers/db";
 import { authedUser, ctx } from "../helpers/auth";
@@ -151,5 +152,28 @@ describe("a build that ends always frees its project", () => {
     expect((await cancelAs(a.cookie, q.id)).status).toBe(200);
     expect(await db.build.findUniqueOrThrow({ where: { id: q.id } })).toMatchObject({ status: "cancelled", error: "Đã dừng theo yêu cầu" });
     expect(await projectOf(q.id)).toBe("draft");
+  });
+});
+
+describe("MCP builds", () => {
+  const mcpBuild = async (userId: string, data: Record<string, unknown> = {}) => {
+    const p = await db.project.create({ data: { userId, title: "P", config: {}, status: "rendering", buildTemplateId: "x" } });
+    return db.build.create({ data: { userId, projectId: p.id, source: "mcp", templateId: "x", templateName: "X", input: {}, status: "running", startedAt: new Date(), lastReportAt: new Date(), ...data } });
+  };
+
+  it("stop at once when the user cancels (nothing for Muse to kill)", async () => {
+    const { user, cookie } = await authedUser();
+    const b = await mcpBuild(user.id);
+    expect((await cancelAs(cookie, b.id)).status).toBe(200);
+    expect(await db.build.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({ status: "cancelled", error: "Đã dừng theo yêu cầu" });
+    expect((await db.project.findUniqueOrThrow({ where: { id: b.projectId } })).status).toBe("draft");
+  });
+
+  it("are out of touch after 30 silent minutes", async () => {
+    const { user } = await authedUser();
+    const old = await mcpBuild(user.id, { lastReportAt: new Date(Date.now() - 31 * 60_000) });
+    expect((await getBuildView(user.id, old.projectId))?.build).toMatchObject({ runnerLost: true, source: "mcp" });
+    const fresh = await mcpBuild(user.id, { lastReportAt: new Date(Date.now() - 10 * 60_000) });
+    expect((await getBuildView(user.id, fresh.projectId))?.build.runnerLost).toBe(false);
   });
 });
