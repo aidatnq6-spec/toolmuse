@@ -11,7 +11,8 @@
     "worker": "tsx src/worker/index.ts",
     "runner": "tsx src/runner/index.ts",
     "postinstall": "prisma generate",
-    "dev:s3": "tsx scripts/dev-s3.ts"
+    "dev:s3": "tsx scripts/dev-s3.ts",
+    "billing:fake-webhook": "tsx --env-file=.env scripts/billing-fake-webhook.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1182.0",
