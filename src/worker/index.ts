@@ -3,6 +3,8 @@ import { getBoss, JOB_TYPES, queueName, send, stopQueue, type QueueMessage } fro
 import { runJob } from "@/worker/runner";
 import { failOverdueMcpBuilds, recoverInterruptedJobs } from "@/worker/recovery";
 import { cleanupIncoming, cleanupOldMedia } from "@/worker/handlers/cleanup";
+import { pollSepay, sepayClient } from "@/lib/billing/sepay";
+import { env } from "@/lib/env";
 import "@/worker/registry";
 
 const DEFER_SECONDS = 15;
@@ -34,6 +36,18 @@ async function main() {
     await cleanupOldMedia(new Date());
     await cleanupIncoming(new Date());
   });
+  if (env.SEPAY_API_TOKEN && env.BANK_ACCOUNT) {
+    const sepay = sepayClient(env.SEPAY_API_TOKEN, env.BANK_ACCOUNT);
+    await boss.schedule("muse.billing-poll", "*/10 * * * *", null, { tz: "Asia/Ho_Chi_Minh" });
+    await boss.work("muse.billing-poll", async () => {
+      try {
+        const r = await pollSepay(sepay);
+        if (r.seen) console.log(`[billing] poll: ${r.seen} new, ${r.matched} matched`);
+      } catch (e) {
+        console.error(`[billing] poll failed: ${(e as Error).message}`);
+      }
+    });
+  } else console.log("[billing] SEPAY_API_TOKEN chưa đặt: chỉ nhận giao dịch qua webhook");
 
   let stopping = false;
   const shutdown = async (signal: string) => {
