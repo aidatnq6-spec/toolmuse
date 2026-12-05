@@ -10,7 +10,7 @@ export const DEFAULT_PLANS: { code: PlanCode; name: string; priceVnd: number; da
   { code: "12m", name: "12 tháng", priceVnd: 990_000, days: 365, sort: 3 },
 ];
 
-export const TRIAL_DAYS = 7;
+export { TRIAL_DAYS } from "@/lib/billing/trial";
 export const ORDER_TTL_MS = 24 * 3600_000;
 export const MAX_PENDING_ORDERS = 3;
 export const DAY_MS = 86_400_000;

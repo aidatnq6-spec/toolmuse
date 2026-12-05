@@ -2,12 +2,12 @@
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
 import { Button, ErrorText, Spinner, api } from "@/components/ui";
-import { ComingSoon } from "@/components/library/ComingSoon";
+import { SubscribeCard } from "@/components/billing/SubscribeCard";
 
 type KeyState = { allowed: boolean; hasKey: boolean; lastUsedAt: string | null; mcpUrl: string };
 
 /** Cài đặt › Kết nối Claude: a connection code and the command that adds Muse to Claude Code. */
-export function McpConnect() {
+export function McpConnect({ priceVnd }: { priceVnd: number }) {
   const [state, setState] = useState<KeyState>();
   const [command, setCommand] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -19,7 +19,7 @@ export function McpConnect() {
   }, []);
 
   if (!state) return error ? <ErrorText>{error}</ErrorText> : <Spinner />;
-  if (!state.allowed) return <ComingSoon />;
+  if (!state.allowed) return <SubscribeCard priceVnd={priceVnd} />;
 
   const create = async () => {
     if (state.hasKey && !confirm("Claude đang dùng mã cũ sẽ mất kết nối. Tạo mã mới?")) return;

@@ -13,6 +13,7 @@ export const claudePrompt = (t: Pick<UsableTemplate, "name" | "input">) =>
 export function LibraryTemplates() {
   const [templates, setTemplates] = useState<UsableTemplate[] | null>();
   const [hasKey, setHasKey] = useState(true);
+  const [expired, setExpired] = useState(false);
   const [error, setError] = useState<string>();
 
   useEffect(() => {
@@ -20,7 +21,9 @@ export function LibraryTemplates() {
       .then(async (res) => {
         if (res.status === 403) return setTemplates(null);
         if (!res.ok) throw new Error("Không đọc được mẫu trên Muse");
-        setTemplates(((await res.json()) as { templates: UsableTemplate[] }).templates);
+        const body = (await res.json()) as { templates: UsableTemplate[]; expired?: boolean };
+        setTemplates(body.templates);
+        setExpired(!!body.expired);
         const key = await api<{ hasKey: boolean }>("/api/mcp-key");
         setHasKey(key.hasKey);
       })
@@ -40,6 +43,14 @@ export function LibraryTemplates() {
         )}
       </div>
       <ErrorText>{error}</ErrorText>
+      {expired && (
+        <p className="rounded-xl bg-card-2 px-3 py-2 text-sm">
+          Thuê bao Muse đã hết hạn: câu lệnh vẫn sao chép được nhưng Claude sẽ không dựng.{" "}
+          <Link href="/cai-dat#thue-bao" className="font-semibold text-accent underline">
+            Gia hạn
+          </Link>
+        </p>
+      )}
       {templates?.length === 0 && <p className="text-sm text-muted">Chưa có mẫu nào trên Muse.</p>}
       <ul className="flex flex-col gap-2">
         {templates?.map((t) => (

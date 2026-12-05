@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, ErrorText, Spinner, api, jsonInit } from "@/components/ui";
+import { TRIAL_NO_PRIVATE } from "@/lib/library/access";
 import type { Scope, TemplateRow } from "@/lib/library/templates";
 
 /** PUT with upload progress (fetch has none). */
@@ -20,7 +21,8 @@ function putWithProgress(url: string, file: File, onProgress: (pct: number) => v
 /** Same limit as the server's ZIP_MAX_BYTES (not imported: that module pulls the zip reader into the page). */
 const ZIP_LIMIT = 200 * 1024 * 1024;
 
-export function TemplateLibrary({ scope }: { scope: Scope }) {
+/** `canUpload` false (a trial, or an expired subscription) keeps the list but hides uploading. */
+export function TemplateLibrary({ scope, canUpload = true, expired = false }: { scope: Scope; canUpload?: boolean; expired?: boolean }) {
   const [rows, setRows] = useState<TemplateRow[]>();
   const [pct, setPct] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -85,6 +87,8 @@ export function TemplateLibrary({ scope }: { scope: Scope }) {
   return (
     <div className="flex flex-col gap-3">
       {scope === "shared" && <p className="text-xs text-warn">Chỉ tải lên mẫu bạn có quyền bán.</p>}
+      {!canUpload && <p className="rounded-xl bg-card-2 px-3 py-2 text-sm text-muted">{expired ? "Thuê bao đã hết hạn: vẫn xem và xóa được mẫu, gia hạn để tải mẫu mới." : TRIAL_NO_PRIVATE}</p>}
+      {canUpload && (
       <div className="flex flex-wrap items-center gap-3">
         <input ref={input} type="file" accept=".zip,application/zip" className="hidden" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
         <Button busy={pct !== null} onClick={() => input.current?.click()}>
@@ -93,7 +97,8 @@ export function TemplateLibrary({ scope }: { scope: Scope }) {
         {pct !== null && <span className="text-xs text-muted">Đang tải lên {pct}%…</span>}
         {note && <span className="text-xs text-ok">{note}</span>}
       </div>
-      <p className="text-xs text-muted">Zip tối đa 200 MB, có SKILL.md (và concept.json nếu có). Mỗi lần tải là một phiên bản mới.</p>
+      )}
+      {canUpload && <p className="text-xs text-muted">Zip tối đa 200 MB, có SKILL.md (và concept.json nếu có). Mỗi lần tải là một phiên bản mới.</p>}
       <ErrorText>{error}</ErrorText>
 
       {rows === undefined ? (

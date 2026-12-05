@@ -3,18 +3,31 @@ import { getUserKeyLast4 } from "@/lib/apikey";
 import { ApiKeyForm } from "@/components/ApiKeyForm";
 import { AppShell } from "@/components/AppShell";
 import { RunnerSettings } from "@/components/build/RunnerSettings";
-import { ComingSoon } from "@/components/library/ComingSoon";
+import { Subscription } from "@/components/billing/Subscription";
+import { SubscribeCard } from "@/components/billing/SubscribeCard";
 import { McpConnect } from "@/components/library/McpConnect";
 import { TemplateLibrary } from "@/components/library/TemplateLibrary";
 import { libraryAccess } from "@/lib/billing/entitlements";
+import { DEFAULT_PLANS } from "@/lib/billing/plans";
+import { db } from "@/lib/db";
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [googleLast4, openrouterLast4, access] = await Promise.all([getUserKeyLast4(user.id), getUserKeyLast4(user.id, "openrouter"), libraryAccess(user)]);
+  const [googleLast4, openrouterLast4, access, monthly] = await Promise.all([
+    getUserKeyLast4(user.id),
+    getUserKeyLast4(user.id, "openrouter"),
+    libraryAccess(user),
+    db.plan.findUnique({ where: { code: "1m" }, select: { priceVnd: true } }),
+  ]);
+  const priceVnd = monthly?.priceVnd ?? DEFAULT_PLANS[0].priceVnd;
   return (
     <AppShell>
       <div className="flex max-w-xl flex-col gap-4">
         <h1 className="text-[22px] font-bold">Cài đặt</h1>
+        <section id="thue-bao" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
+          <h2 className="font-bold">Thuê bao</h2>
+          <Subscription />
+        </section>
         <section className="panel flex flex-col gap-3 p-5">
           <h2 className="font-bold">API key Google AI Studio</h2>
           <p className="text-sm text-muted">
@@ -32,12 +45,16 @@ export default async function SettingsPage() {
         <section id="ket-noi-claude" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
           <h2 className="font-bold">Kết nối Claude</h2>
           <p className="text-sm text-muted">Nối Claude Code trên máy bạn với Muse để dựng video theo các mẫu trên Muse ngay trong lúc trò chuyện.</p>
-          <McpConnect />
+          <McpConnect priceVnd={priceVnd} />
         </section>
         <section id="mau-cua-toi" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
           <h2 className="font-bold">Mẫu của tôi</h2>
           <p className="text-sm text-muted">Skill dựng video của riêng bạn. Chỉ bạn thấy và dùng được.</p>
-          {access.allowed || access.kind === "expired" ? <TemplateLibrary scope="mine" /> : <ComingSoon />}
+          {access.allowed || access.kind === "expired" ? (
+            <TemplateLibrary scope="mine" canUpload={access.canUploadPrivate} expired={access.kind === "expired"} />
+          ) : (
+            <SubscribeCard priceVnd={priceVnd} />
+          )}
         </section>
         <section id="may-dung" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
           <h2 className="font-bold">Máy dựng</h2>
