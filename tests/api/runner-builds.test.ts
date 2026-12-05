@@ -1,0 +1,122 @@
+import { describe, it, expect, beforeEach } from "vitest";
+import { POST as claim } from "@/app/api/runner/claim/route";
+import { POST as progress } from "@/app/api/runner/builds/[buildId]/progress/route";
+import { POST as fail } from "@/app/api/runner/builds/[buildId]/fail/route";
+import { POST as cancel } from "@/app/api/builds/[buildId]/cancel/route";
+import { db } from "@/lib/db";
+import { newRunnerToken } from "@/lib/build/runner-auth";
+import { resetDb } from "../helpers/db";
+import { authedUser, ctx } from "../helpers/auth";
+import { bearer, concept02 } from "../helpers/build";
+
+beforeEach(resetDb);
+
+async function setup(email = "a@b.vn") {
+  const { user, cookie } = await authedUser(email);
+  const { token, hash } = newRunnerToken();
+  const runner = await db.runner.create({ data: { userId: user.id, tokenHash: hash, templates: [concept02], lastSeenAt: new Date() } });
+  const queue = async (createdAt = new Date()) => {
+    const p = await db.project.create({ data: { userId: user.id, title: "P", config: {}, buildTemplateId: concept02.id } });
+    return db.build.create({ data: { userId: user.id, projectId: p.id, templateId: concept02.id, templateName: concept02.name, input: { folder: "E:\DEMO 03" }, createdAt } });
+  };
+  return { user, cookie, token, runner, queue };
+}
+const claimAs = (token: string) => claim(bearer(token));
+const progressAs = (token: string, id: string, body: unknown) => progress(bearer(token, body), ctx({ buildId: id }));
+const failAs = (token: string, id: string, error: string) => fail(bearer(token, { error }), ctx({ buildId: id }));
+const cancelAs = (cookie: string, id: string) => cancel(new Request("http://localhost/x", { method: "POST", headers: { cookie } }), ctx({ buildId: id }));
+
+describe("POST /api/runner/claim", () => {
+  it("hands out the user's oldest queued build, with the template's starter prompt", async () => {
+    const a = await setup();
+    const old = await a.queue(new Date(Date.now() - 60_000));
+    await a.queue();
+    const res = await claimAs(a.token);
+    expect(res.status).toBe(200);
+    const { build } = await res.json();
+    expect(build).toEqual({ id: old.id, projectId: old.projectId, templateId: concept02.id, starterPrompt: concept02.starterPrompt, input: { folder: "E:\DEMO 03" } });
+    const row = await db.build.findUniqueOrThrow({ where: { id: old.id } });
+    expect(row).toMatchObject({ status: "running", runnerId: a.runner.id });
+    expect(row.startedAt).not.toBeNull();
+  });
+
+  it("never hands out another user's build; 204 when idle; 409 while busy", async () => {
+    const a = await setup();
+    const b = await setup("c@d.vn");
+    await b.queue();
+    expect((await claimAs(a.token)).status).toBe(204);
+    await a.queue();
+    await a.queue();
+    expect((await claimAs(a.token)).status).toBe(200);
+    expect((await claimAs(a.token)).status).toBe(409);
+  });
+});
+
+describe("POST /api/runner/builds/[id]/progress", () => {
+  it("appends the log, keeps the last 200 lines of at most 300 characters, and sets the step", async () => {
+    const a = await setup();
+    const q = await a.queue();
+    await claimAs(a.token);
+    const lines = Array.from({ length: 250 }, (_, i) => `dòng ${i + 1}`);
+    const res = await progressAs(a.token, q.id, { step: "Cắt lời", log: lines });
+    expect(await res.json()).toEqual({ cancel: false });
+    await progressAs(a.token, q.id, { log: ["x".repeat(400)] });
+    const row = await db.build.findUniqueOrThrow({ where: { id: q.id } });
+    expect(row.step).toBe("Cắt lời");
+    expect(row.log).toHaveLength(200);
+    expect(row.log[0]).toBe("dòng 52");
+    expect(row.log.at(-1)).toBe("x".repeat(300));
+  });
+
+  it("answers 404 for a build of another runner, one not running, or a deleted project", async () => {
+    const a = await setup();
+    const b = await setup("c@d.vn");
+    const q = await a.queue();
+    expect((await progressAs(a.token, q.id, { log: [] })).status).toBe(404); // still queued
+    await claimAs(a.token);
+    expect((await progressAs(b.token, q.id, { log: [] })).status).toBe(404);
+    await db.project.delete({ where: { id: q.projectId } });
+    expect((await progressAs(a.token, q.id, { log: [] })).status).toBe(404);
+  });
+});
+
+describe("stopping a build", () => {
+  it("running: the next progress says cancel, and the runner's fail makes it cancelled", async () => {
+    const a = await setup();
+    const q = await a.queue();
+    await claimAs(a.token);
+    expect((await cancelAs(a.cookie, q.id)).status).toBe(200);
+    expect(await (await progressAs(a.token, q.id, { log: [] })).json()).toEqual({ cancel: true });
+    expect((await failAs(a.token, q.id, "bị dừng")).status).toBe(200);
+    const row = await db.build.findUniqueOrThrow({ where: { id: q.id } });
+    expect(row).toMatchObject({ status: "cancelled", error: "Đã dừng theo yêu cầu" });
+    expect(row.finishedAt).not.toBeNull();
+  });
+
+  it("queued: cancelled at once, and never claimed", async () => {
+    const a = await setup();
+    const q = await a.queue();
+    expect((await cancelAs(a.cookie, q.id)).status).toBe(200);
+    expect((await db.build.findUniqueOrThrow({ where: { id: q.id } })).status).toBe("cancelled");
+    expect((await claimAs(a.token)).status).toBe(204);
+    expect((await cancelAs(a.cookie, q.id)).status).toBe(409);
+  });
+
+  it("only the owner can stop it", async () => {
+    const a = await setup();
+    const b = await setup("c@d.vn");
+    const q = await a.queue();
+    expect((await cancelAs(b.cookie, q.id)).status).toBe(404);
+  });
+});
+
+describe("POST /api/runner/builds/[id]/fail", () => {
+  it("records the error", async () => {
+    const a = await setup();
+    const q = await a.queue();
+    await claimAs(a.token);
+    expect((await failAs(a.token, q.id, "Thiếu thư mục")).status).toBe(200);
+    expect(await db.build.findUniqueOrThrow({ where: { id: q.id } })).toMatchObject({ status: "failed", error: "Thiếu thư mục" });
+    expect((await failAs(a.token, q.id, "lần hai")).status).toBe(404);
+  });
+});
