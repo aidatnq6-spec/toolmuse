@@ -4,19 +4,21 @@ import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/icons";
 
 const LINKS: { href: string; label: string; icon: IconName; admin?: true }[] = [
-  { href: "/du-an", label: "Dự án", icon: "film" },
+  { href: "/tao-video", label: "Tạo Video", icon: "plus" },
+  { href: "/du-an", label: "Dự án", icon: "grid" },
   { href: "/video", label: "Video", icon: "play" },
   { href: "/quan-tri/van-phong", label: "Văn phòng 3D", icon: "office", admin: true },
   { href: "/cai-dat", label: "Cài đặt", icon: "tune" },
 ];
 
-/** Main menu: a column on the left, or a scrolling row on small screens. */
-export function NavLinks({ admin }: { admin: boolean }) {
+/** Main menu: a column on the left, or a scrolling row on small screens. "Dự án" shows how many videos need the user. */
+export function NavLinks({ admin, attention }: { admin: boolean; attention: number }) {
   const path = usePathname();
   return (
     <nav aria-label="Chính" className="flex gap-1 overflow-x-auto bg-nav p-2 lg:sticky lg:top-13 lg:h-[calc(100dvh-3.25rem)] lg:w-51 lg:shrink-0 lg:flex-col lg:py-3.5">
       {LINKS.filter((l) => admin || !l.admin).map((l) => {
         const active = path === l.href || path.startsWith(`${l.href}/`);
+        const count = l.href === "/du-an" ? attention : 0;
         return (
           <Link
             key={l.href}
@@ -27,7 +29,12 @@ export function NavLinks({ admin }: { admin: boolean }) {
             }`}
           >
             <Icon name={l.icon} className="size-[18px]" />
-            {l.label}
+            <span className="mr-auto">{l.label}</span>
+            {count > 0 && (
+              <span aria-label={`${count} việc cần xử lý`} className="rounded-full bg-brand px-1.75 text-[11px] font-bold text-foreground">
+                {count}
+              </span>
+            )}
           </Link>
         );
       })}

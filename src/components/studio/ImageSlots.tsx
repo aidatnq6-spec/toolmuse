@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ErrorText, Spinner, api } from "@/components/ui";
+import { ErrorText, Notice, Spinner, api } from "@/components/ui";
 import type { ProjectStatusDTO } from "@/lib/project/status";
 
 type Kind = "character" | "product";
@@ -76,6 +76,7 @@ export function ImageSlots({ data, refresh }: { data: ProjectStatusDTO; refresh:
         })}
       </div>
       <p className="text-[11px] leading-snug text-muted">Ảnh nhân vật, sản phẩm chụp rõ, nền gọn, đúng mặt hàng thì video ra đẹp hơn. JPG, PNG, WebP tối đa 10 MB.</p>
+      <Notice>Chỉ dùng ảnh người thật khi người đó đã đồng ý.</Notice>
       <ErrorText>{error}</ErrorText>
     </div>
   );

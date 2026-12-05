@@ -5,6 +5,7 @@ import { signedUrl, videoFileName } from "@/lib/storage";
 import { daysLeftLabel } from "@/worker/handlers/cleanup";
 import { AppShell } from "@/components/AppShell";
 import { CopyButton } from "@/components/CopyButton";
+import { AI_LABEL_NOTICE, Notice } from "@/components/ui";
 
 export default async function MyVideosPage() {
   const user = await requireUser();
@@ -27,7 +28,8 @@ export default async function MyVideosPage() {
   return (
     <AppShell>
       <h1 className="text-[22px] font-bold">Video của tôi</h1>
-      <p className="mb-6 text-sm text-muted">Video và ảnh được lưu 30 ngày kể từ lần chỉnh sửa cuối, sau đó tự xóa. Hãy tải về để giữ lâu dài.</p>
+      <p className="text-sm text-muted">Video và ảnh được lưu 30 ngày kể từ lần chỉnh sửa cuối, sau đó tự xóa. Hãy tải về để giữ lâu dài.</p>
+      <Notice className="mb-6 mt-1">{AI_LABEL_NOTICE}</Notice>
       {items.length === 0 ? (
         <p className="text-muted">Chưa có video nào ghép xong.</p>
       ) : (

@@ -4,11 +4,13 @@ import type { ReactNode } from "react";
 import { LogoutButton } from "@/components/LogoutButton";
 import { NavLinks } from "@/components/NavLinks";
 import { isAdmin } from "@/lib/admin/access";
+import { userAttention } from "@/lib/admin/office";
 import { getSessionUser, SESSION_COOKIE } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 
 export async function AppShell({ children }: { children: ReactNode }) {
-  const admin = isAdmin(await getSessionUser((await cookies()).get(SESSION_COOKIE)?.value));
+  const user = await getSessionUser((await cookies()).get(SESSION_COOKIE)?.value);
+  const attention = user ? (await userAttention(user.id)).length : 0;
   return (
     <div className="min-h-dvh">
       <header className="sticky top-0 z-30 flex h-13 items-center gap-3 bg-accent px-3 text-accent-fg">
@@ -20,12 +22,9 @@ export async function AppShell({ children }: { children: ReactNode }) {
         <LogoutButton />
       </header>
       <div className="lg:flex">
-        <NavLinks admin={admin} />
+        <NavLinks admin={isAdmin(user)} attention={attention} />
         <div className="min-w-0 flex-1 p-4 lg:p-6">
           <main>{children}</main>
-          <footer className="pt-8 text-xs text-muted">
-            Hãy gắn nhãn nội dung AI khi đăng TikTok. Không dùng hình người thật khi chưa được phép.
-          </footer>
         </div>
       </div>
     </div>
