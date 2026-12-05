@@ -9,17 +9,21 @@ const LINKS: { href: string; label: string; icon: IconName; admin?: true }[] = [
   { href: "/video", label: "Video", icon: "play" },
   { href: "/quan-tri/van-phong", label: "Văn phòng 3D", icon: "office", admin: true },
   { href: "/quan-tri/mau-dung", label: "Mẫu dựng", icon: "grid", admin: true },
+  { href: "/quan-tri/thue-bao", label: "Thuê bao", icon: "tune", admin: true },
   { href: "/cai-dat", label: "Cài đặt", icon: "tune" },
 ];
 
-/** Main menu: a column on the left, or a scrolling row on small screens. "Dự án" shows how many videos need the user. */
-export function NavLinks({ admin, attention }: { admin: boolean; attention: number }) {
+/**
+ * Main menu: a column on the left, or a scrolling row on small screens. "Dự án" shows how many videos need the user;
+ * "Thuê bao" (admins) how many payments wait for a human.
+ */
+export function NavLinks({ admin, attention, review = 0 }: { admin: boolean; attention: number; review?: number }) {
   const path = usePathname();
   return (
     <nav aria-label="Chính" className="flex gap-1 overflow-x-auto bg-nav p-2 lg:sticky lg:top-13 lg:h-[calc(100dvh-3.25rem)] lg:w-51 lg:shrink-0 lg:flex-col lg:py-3.5">
       {LINKS.filter((l) => admin || !l.admin).map((l) => {
         const active = path === l.href || path.startsWith(`${l.href}/`);
-        const count = l.href === "/du-an" ? attention : 0;
+        const count = l.href === "/du-an" ? attention : l.href === "/quan-tri/thue-bao" ? review : 0;
         return (
           <Link
             key={l.href}
