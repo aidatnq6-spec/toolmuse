@@ -50,6 +50,8 @@ model User {
   apiKeys      ApiKey[]
   projects     Project[]
   jobs         Job[]
+  runner       Runner?
+  builds       Build[]
 }
 
 model Session {
@@ -88,6 +90,9 @@ model Project {
   scenes      Scene[]
   renders     Render[]
   jobs        Job[]
+  builds      Build[]
+  /// Set when the project is a build on the user's build machine (a "Mẫu dựng"), not the Studio pipeline.
+  buildTemplateId String?
 
   @@index([userId])
 }
@@ -178,4 +183,55 @@ model UserPreset {
   createdAt DateTime @default(now())
 
   @@unique([userId, name])
+}
+
+enum BuildStatus {
+  queued
+  running
+  done
+  failed
+  cancelled
+}
+
+/// A build machine (Muse Runner) that runs the user's Claude Code skills. One per user.
+model Runner {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash       String    @unique
+  name            String    @default("")
+  /// TemplateInfo[] as last reported by the runner
+  templates       Json      @default("[]")
+  hiddenTemplates String[]  @default([])
+  /// { claude: boolean; gpu: string | null; resolveRunning: boolean }
+  machine         Json      @default("{}")
+  lastSeenAt      DateTime?
+  createdAt       DateTime  @default(now())
+  builds          Build[]
+}
+
+/// One run of a template skill on the build machine.
+model Build {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId       String
+  project         Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  runnerId        String?
+  runner          Runner?     @relation(fields: [runnerId], references: [id], onDelete: SetNull)
+  templateId      String
+  templateName    String
+  /// { folder?: string; script?: string; note?: string }
+  input           Json
+  status          BuildStatus @default(queued)
+  step            String?
+  log             String[]    @default([])
+  error           String?
+  cancelRequested Boolean     @default(false)
+  renderId        String?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  createdAt       DateTime    @default(now())
+
+  @@index([userId, status])
 }

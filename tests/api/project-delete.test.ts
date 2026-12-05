@@ -50,4 +50,20 @@ describe("DELETE /api/projects/[id]", () => {
     }
     expect(await db.project.count()).toBe(1);
   });
+
+  it("refuses while a build is queued or running", async () => {
+    const { user, cookie } = await authedUser();
+    const { p } = await seed(user.id);
+    const build = (status: "queued" | "running" | "done") =>
+      db.build.create({ data: { userId: user.id, projectId: p.id, templateId: "concept-02-lam-phat-long", templateName: "Concept 02", input: {}, status } });
+    for (const status of ["queued", "running"] as const) {
+      await db.build.deleteMany();
+      await build(status);
+      expect((await del(cookie, p.id)).status).toBe(409);
+    }
+    expect(await db.project.count()).toBe(1);
+    await db.build.deleteMany();
+    await build("done");
+    expect((await del(cookie, p.id)).status).toBe(200);
+  });
 });
