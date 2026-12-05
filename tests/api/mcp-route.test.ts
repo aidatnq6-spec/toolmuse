@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { newMcpToken } from "@/lib/mcp/auth";
 import { resetDb } from "../helpers/db";
 import { authedUser } from "../helpers/auth";
+import { subscribe } from "../helpers/billing";
 import { startFakeS3 } from "../helpers/s3";
 import { conceptZip, uploadZip } from "../helpers/library";
 
@@ -20,8 +21,9 @@ const rpc = (token: string | null, method: string, params: object = {}) =>
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     }),
   );
-async function tokenFor(email: string) {
+async function tokenFor(email: string, subscribed = true) {
   const { user, cookie } = await authedUser(email);
+  if (subscribed) await subscribe(user.id);
   const { token, hash } = newMcpToken();
   await db.mcpKey.create({ data: { userId: user.id, tokenHash: hash } });
   return { token, cookie };
@@ -29,14 +31,17 @@ async function tokenFor(email: string) {
 const result = async (res: Response) => ((await res.json()) as { result: Record<string, unknown> }).result;
 
 describe("/api/mcp", () => {
-  it("refuses a missing or wrong code, and people not on the list", async () => {
+  it("refuses a missing or wrong code", async () => {
     const none = await rpc(null, "tools/list");
     expect(none.status).toBe(401);
     expect(await none.json()).toEqual({ error: "Mã kết nối Claude không hợp lệ" });
     expect((await rpc("mc_wrong", "tools/list")).status).toBe(401);
-    const la = await tokenFor("la@muse.vn");
-    expect((await rpc(la.token, "tools/list")).status).toBe(403);
     expect((await GET()).status).toBe(405);
+  });
+
+  it("an expired user's code still connects", async () => {
+    const la = await tokenFor("la@muse.vn", false);
+    expect((await rpc(la.token, "tools/list")).status).toBe(200);
   });
 
   it("introduces itself as muse, with instructions", async () => {

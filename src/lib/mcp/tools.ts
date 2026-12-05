@@ -6,6 +6,8 @@ import { releaseProjects } from "@/lib/build/runner-builds";
 import { appendLog, BUILD_OVER } from "@/lib/build/status";
 import { starterForCache } from "@/lib/library/prompt";
 import { listUsableTemplates } from "@/lib/library/templates";
+import { libraryAccess } from "@/lib/billing/entitlements";
+import { expiredMessage } from "@/lib/library/access";
 import { deleteObject, headObject, projectKey, signedPutUrl, signedUrl } from "@/lib/storage";
 
 /** What a tool answers: data for Claude, or a Vietnamese error it can show the user. */
@@ -18,14 +20,16 @@ const LINK_MINUTES = 60;
 const NO_BUILD = "Không tìm thấy việc dựng";
 const projectUrl = (base: string, projectId: string) => `${base.replace(/\/$/, "")}/du-an/${projectId}`;
 
-export async function listTemplates(user: User): Promise<ToolResult> {
-  return ok({ mau: await listUsableTemplates(user.id) });
+export async function listTemplates(user: User, baseUrl: string): Promise<ToolResult> {
+  const mau = await listUsableTemplates(user.id);
+  return ok((await libraryAccess(user)).allowed ? { mau } : { mau, het_han: expiredMessage(baseUrl) });
 }
 
 export type StartArgs = { mau: string; thu_muc?: string; kich_ban?: string; ghi_chu?: string };
 
 /** Starts a build of a library template: a project, a running build, and everything Claude needs to do it. */
 export async function startBuild(user: User, args: StartArgs, baseUrl: string): Promise<ToolResult> {
+  if (!(await libraryAccess(user)).allowed) return err(expiredMessage(baseUrl));
   const usable = await listUsableTemplates(user.id);
   const pick = usable.filter((t) => t.id === args.mau || t.slug === args.mau).sort((a, b) => Number(b.mine) - Number(a.mine))[0];
   if (!pick) return err("Không tìm thấy mẫu");

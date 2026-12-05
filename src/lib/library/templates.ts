@@ -5,19 +5,28 @@ import { isAdmin } from "@/lib/admin/access";
 import { userFromRequest } from "@/lib/auth/session";
 import { TemplateInfoSchema, type TemplateInfo } from "@/lib/build/catalog";
 import { jsonError, unauthorized } from "@/lib/http";
-import { canUseLibrary, SOON } from "@/lib/library/access";
+import { libraryAccess } from "@/lib/billing/entitlements";
+import { NEED_SUB, TRIAL_NO_PRIVATE } from "@/lib/library/access";
 import { inspectSkillZip, ZIP_MAX_BYTES } from "@/lib/library/zip";
 import { copyObject, deleteObject, headObject, objectStream } from "@/lib/storage";
 
 export type Scope = "shared" | "mine";
 export const isScope = (v: unknown): v is Scope => v === "shared" || v === "mine";
 
-/** Who may act on a scope: shared is admin-only (404 for everyone else, like admin pages); mine needs the access list. */
-export async function libraryUser(req: Request, scope: Scope): Promise<User | Response> {
+/**
+ * Who may act on a scope. Shared is admin-only (404 for everyone else, like admin pages). Mine: viewing needs a
+ * subscription that is running or has expired (owners keep their templates); uploading needs a paid or gift one.
+ */
+export async function libraryUser(req: Request, scope: Scope, need: "view" | "upload" = "view"): Promise<User | Response> {
   const user = await userFromRequest(req);
   if (scope === "shared") return user && isAdmin(user) ? user : new Response(null, { status: 404 });
   if (!user) return unauthorized();
-  return canUseLibrary(user) ? user : jsonError(SOON, 403);
+  const access = await libraryAccess(user);
+  if (need === "upload") {
+    if (!access.allowed) return jsonError(NEED_SUB, 403);
+    return access.canUploadPrivate ? user : jsonError(TRIAL_NO_PRIVATE, 403);
+  }
+  return access.allowed || access.kind === "expired" ? user : jsonError(NEED_SUB, 403);
 }
 
 export const incomingKey = (userId: string) => `lib/incoming/${userId}/${randomUUID()}.zip`;
@@ -126,12 +135,12 @@ export async function listScope(user: User, scope: Scope): Promise<TemplateRow[]
   return rows.map((t) => toRow(t, user.id));
 }
 
-/** A template this user may change: their own (while on the access list), or a shared one for an admin. */
+/** A template this user may change: their own (even after their subscription ends), or a shared one for an admin. */
 export async function editableTemplate(user: User, id: string) {
   const t = await db.template.findUnique({ where: { id }, include: { versions: true } });
   if (!t) return null;
   if (t.ownerUserId === null) return isAdmin(user) ? t : null;
-  return t.ownerUserId === user.id && canUseLibrary(user) ? t : null;
+  return t.ownerUserId === user.id ? t : null;
 }
 
 export type UsableTemplate = {

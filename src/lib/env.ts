@@ -26,8 +26,6 @@ const schema = z.object({
   MEDIA_MODE: z.enum(["google", "mock", "offline"]).default("google"),
   /** Comma-separated emails allowed into /quan-tri (case-insensitive). Empty: nobody. */
   ADMIN_EMAILS: z.string().default(""),
-  /** Comma-separated emails (besides admins) allowed to use the template library and the MCP gateway. */
-  LIBRARY_EMAILS: z.string().default(""),
   /** Public address of Muse (e.g. https://muse.example.vn) for the command that connects Claude. Unset: the request's own address. */
   MUSE_PUBLIC_URL: z.string().url().optional(),
   /** Bank receiving subscription transfers (code from vietqr.app/banks.json, e.g. MB, VCB). All three or nothing. */

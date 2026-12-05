@@ -14,7 +14,6 @@ process.env.GEMINI_TTS_MODEL ??= "test-tts";
 process.env.AUDIO_MODE ??= "veo";
 process.env.SCENE_SECONDS ??= "8";
 process.env.ADMIN_EMAILS ??= "boss@muse.vn";
-process.env.LIBRARY_EMAILS ??= "thu@muse.vn, Khach@Muse.vn";
 process.env.SEPAY_WEBHOOK_SECRET ??= "test-sepay-secret";
 process.env.BANK_CODE ??= "MB";
 process.env.BANK_ACCOUNT ??= "0123456789";

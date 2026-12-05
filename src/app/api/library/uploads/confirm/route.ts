@@ -8,7 +8,7 @@ const Body = z.object({ scope: z.string(), key: z.string().min(1).max(300) });
 export async function POST(req: Request) {
   const body = Body.safeParse(await req.json().catch(() => null));
   if (!body.success || !isScope(body.data.scope)) return jsonError("Dữ liệu không hợp lệ", 400);
-  const user = await libraryUser(req, body.data.scope);
+  const user = await libraryUser(req, body.data.scope, "upload");
   if (user instanceof Response) return user;
   const r = await confirmUpload(user, body.data.scope, body.data.key);
   if (!r.ok) return jsonError(r.error, r.status);

@@ -6,6 +6,7 @@ import { userAttention } from "@/lib/admin/office";
 import { confirmVideo, listTemplates, reportError, reportProgress, startBuild, videoUploadUrl } from "@/lib/mcp/tools";
 import { resetDb } from "../helpers/db";
 import { authedUser } from "../helpers/auth";
+import { member } from "../helpers/billing";
 import { startFakeS3 } from "../helpers/s3";
 import { conceptZip, uploadZip } from "../helpers/library";
 
@@ -17,8 +18,8 @@ beforeEach(resetDb);
 const BASE = "http://muse.local";
 async function world() {
   const boss = await authedUser("boss@muse.vn");
-  const a = await authedUser("thu@muse.vn");
-  const b = await authedUser("khach@muse.vn");
+  const a = await member("thu@muse.vn");
+  const b = await member("khach@muse.vn");
   await uploadZip(boss.cookie, "shared", await conceptZip());
   await uploadZip(a.cookie, "mine", await conceptZip({ id: "rieng-a", name: "Riêng A", starter_prompt: "/rieng-a Viết kịch bản:" }));
   await uploadZip(b.cookie, "mine", await conceptZip({ id: "rieng-b", name: "Riêng B" }));
@@ -33,7 +34,7 @@ type Started = { viec: string; du_an_url: string; mau: { ten: string; phien_ban:
 describe("MCP tools", () => {
   it("list shared templates and my own, never someone else's", async () => {
     const { a } = await world();
-    const { mau } = data<{ mau: { slug: string; mine: boolean }[] }>(await listTemplates(a));
+    const { mau } = data<{ mau: { slug: string; mine: boolean }[] }>(await listTemplates(a, BASE));
     expect(mau.map((t) => t.slug).sort()).toEqual(["concept-02-lam-phat-long", "rieng-a"]);
   });
 
@@ -87,6 +88,24 @@ describe("MCP tools", () => {
     expect(await headObject(firstKey)).not.toBeNull();
     data(await videoUploadUrl(a, { viec: s.viec, kich_thuoc: 3 }));
     expect(await headObject(firstKey)).toBeNull();
+  });
+
+  it("an expired user cannot start a build, and is told where to renew", async () => {
+    const { a } = await world();
+    await db.entitlement.updateMany({ where: { userId: a.id }, data: { endsAt: new Date(Date.now() - 1000) } });
+    expect(await startBuild(a, { mau: "rieng-a", kich_ban: "x" }, BASE)).toEqual({ ok: false, error: "Thuê bao Muse đã hết hạn. Gia hạn tại http://muse.local/cai-dat#thue-bao" });
+    expect(data<{ het_han?: string }>(await listTemplates(a, BASE)).het_han).toBe("Thuê bao Muse đã hết hạn. Gia hạn tại http://muse.local/cai-dat#thue-bao");
+    expect(await db.build.count()).toBe(0);
+  });
+
+  it("an expired user's running build can still finish", async () => {
+    const { a } = await world();
+    const s = data<Started>(await startBuild(a, { mau: "rieng-a", kich_ban: "x" }, BASE));
+    await db.entitlement.updateMany({ where: { userId: a.id }, data: { endsAt: new Date(Date.now() - 1000) } });
+    expect(data(await reportProgress(a, { viec: s.viec, buoc: "Ghép" }))).toEqual({ dung: false });
+    const { link_gui } = data<{ link_gui: string }>(await videoUploadUrl(a, { viec: s.viec, kich_thuoc: 3 }));
+    await fetch(link_gui, { method: "PUT", headers: { "content-type": "video/mp4" }, body: new TextEncoder().encode("mp4") });
+    expect((await confirmVideo(a, { viec: s.viec }, BASE)).ok).toBe(true);
   });
 
   it("tell Claude to stop after the user stopped the build, and refuse further work", async () => {

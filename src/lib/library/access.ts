@@ -1,12 +1,4 @@
-import { isAdmin, parseAdminEmails } from "@/lib/admin/access";
-import { env } from "@/lib/env";
-
-export const SOON = "Tính năng này sắp ra mắt";
-
-/**
- * Who may use the template library and the MCP gateway: admins and `LIBRARY_EMAILS`.
- * Part 2 (subscriptions) replaces this one check.
- */
-export function canUseLibrary(user: { email: string } | null | undefined, raw: string = env.LIBRARY_EMAILS): boolean {
-  return !!user && (isAdmin(user) || parseAdminEmails(raw).has(user.email.trim().toLowerCase()));
-}
+/** Who may use the template library and the MCP gateway is decided by `libraryAccess` (src/lib/billing/entitlements.ts). */
+export const NEED_SUB = "Cần thuê bao Muse để dùng tính năng này";
+export const TRIAL_NO_PRIVATE = "Đang dùng thử: chưa tải được mẫu riêng. Mua gói để tải mẫu riêng.";
+export const expiredMessage = (base: string) => `Thuê bao Muse đã hết hạn. Gia hạn tại ${base.replace(/\/$/, "")}/cai-dat#thue-bao`;

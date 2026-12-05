@@ -9,6 +9,8 @@ import { headObject, putObject } from "@/lib/storage";
 import { listUsableTemplates } from "@/lib/library/templates";
 import { resetDb } from "../helpers/db";
 import { authedUser, ctx } from "../helpers/auth";
+import { member } from "../helpers/billing";
+import { startTrial } from "@/lib/billing/entitlements";
 import { startFakeS3 } from "../helpers/s3";
 import { conceptZip, json, uploadZip } from "../helpers/library";
 import { makeUnsafeZip, skillMd } from "../helpers/zip";
@@ -57,7 +59,7 @@ describe("shared templates (admin)", () => {
   });
 
   it("is admin-only: others get 404 on shared uploads and lists", async () => {
-    const { cookie } = await authedUser("thu@muse.vn");
+    const { cookie } = await member("thu@muse.vn");
     expect((await startUpload(json(cookie, "POST", { scope: "shared", size: 10 }))).status).toBe(404);
     expect((await list(cookie, "shared")).status).toBe(404);
   });
@@ -93,8 +95,8 @@ describe("shared templates (admin)", () => {
 
 describe("my templates", () => {
   it("are private to their owner", async () => {
-    const a = await authedUser("thu@muse.vn");
-    const b = await authedUser("khach@muse.vn");
+    const a = await member("thu@muse.vn");
+    const b = await member("khach@muse.vn");
     expect((await uploadZip(a.cookie, "mine", await conceptZip())).status).toBe(200);
     const mine = (await list(a.cookie, "mine")).templates;
     expect(mine).toHaveLength(1);
@@ -105,7 +107,7 @@ describe("my templates", () => {
   });
 
   it("can be deleted with their zips; shared ones only switched off", async () => {
-    const a = await authedUser("thu@muse.vn");
+    const a = await member("thu@muse.vn");
     await uploadZip(a.cookie, "mine", await conceptZip());
     const t = await db.template.findFirstOrThrow({ include: { versions: true } });
     expect((await deleteTemplate(json(a.cookie, "DELETE"), ctx({ id: t.id }))).status).toBe(200);
@@ -123,11 +125,11 @@ describe("my templates", () => {
     const la = await authedUser("la@muse.vn");
     const res = await startUpload(json(la.cookie, "POST", { scope: "mine", size: 10 }));
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Tính năng này sắp ra mắt" });
+    expect(await res.json()).toEqual({ error: "Cần thuê bao Muse để dùng tính năng này" });
     expect((await list(la.cookie, "mine")).status).toBe(403);
 
-    const a = await authedUser("thu@muse.vn");
-    const b = await authedUser("khach@muse.vn");
+    const a = await member("thu@muse.vn");
+    const b = await member("khach@muse.vn");
     const { key } = (await (await startUpload(json(a.cookie, "POST", { scope: "mine", size: 10 }))).json()) as { key: string };
     await putObject(key, await conceptZip(), "application/zip");
     expect((await confirmUpload(json(b.cookie, "POST", { scope: "mine", key }))).status).toBe(404);
@@ -137,8 +139,8 @@ describe("my templates", () => {
 describe("listUsableTemplates", () => {
   it("has enabled shared templates and my own, never someone else's", async () => {
     const boss = await authedUser("boss@muse.vn");
-    const a = await authedUser("thu@muse.vn");
-    const b = await authedUser("khach@muse.vn");
+    const a = await member("thu@muse.vn");
+    const b = await member("khach@muse.vn");
     await uploadZip(boss.cookie, "shared", await conceptZip());
     await uploadZip(boss.cookie, "shared", await conceptZip({ id: "concept-03", name: "Concept 03" }));
     await uploadZip(b.cookie, "mine", await conceptZip({ id: "rieng-cua-b", name: "Riêng B" }));
@@ -158,17 +160,50 @@ describe("GET /api/library/usable", () => {
     const { cookie } = await authedUser("la@muse.vn");
     const res = await usable(cookie);
     expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({ error: "Tính năng này sắp ra mắt" });
+    expect(await res.json()).toEqual({ error: "Cần thuê bao Muse để dùng tính năng này" });
   });
 
   it("lists shared templates and my own", async () => {
     const boss = await authedUser("boss@muse.vn");
-    const a = await authedUser("thu@muse.vn");
+    const a = await member("thu@muse.vn");
     await uploadZip(boss.cookie, "shared", await conceptZip());
     await uploadZip(a.cookie, "mine", await conceptZip({ id: "rieng-cua-a", name: "Riêng A", starter_prompt: "/rieng-cua-a với kịch bản:" }));
     const res = await usable(a.cookie);
     expect(res.status).toBe(200);
     const { templates } = (await res.json()) as { templates: { slug: string; mine: boolean; input: string }[] };
     expect(templates.map((t) => [t.slug, t.mine, t.input])).toEqual([["rieng-cua-a", true, "script"], ["concept-02-lam-phat-long", false, "footage"]]);
+  });
+});
+
+describe("subscription rules", () => {
+  const usable = (cookie: string) => usableRoute(new Request("http://localhost/api/library/usable", { headers: { cookie } }));
+  const expire = (userId: string) => db.entitlement.updateMany({ where: { userId }, data: { endsAt: new Date(Date.now() - 1000) } });
+
+  it("a trial user can list but not upload private templates", async () => {
+    const t = await authedUser("thu@muse.vn");
+    await startTrial(t.user.id);
+    const res = await uploadZip(t.cookie, "mine", await conceptZip());
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "Đang dùng thử: chưa tải được mẫu riêng. Mua gói để tải mẫu riêng." });
+    expect((await list(t.cookie, "mine")).status).toBe(200);
+  });
+
+  it("an expired owner can still delete their template", async () => {
+    const a = await member("thu@muse.vn");
+    await uploadZip(a.cookie, "mine", await conceptZip());
+    const t = await db.template.findFirstOrThrow();
+    await expire(a.user.id);
+    expect((await list(a.cookie, "mine")).templates).toHaveLength(1);
+    expect((await deleteTemplate(json(a.cookie, "DELETE"), ctx({ id: t.id }))).status).toBe(200);
+    expect(await db.template.count()).toBe(0);
+  });
+
+  it("usable says expired instead of refusing", async () => {
+    const a = await member("thu@muse.vn");
+    expect(await (await usable(a.cookie)).json()).toMatchObject({ expired: false });
+    await expire(a.user.id);
+    const res = await usable(a.cookie);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ templates: [], expired: true });
   });
 });

@@ -23,7 +23,7 @@ export function museMcpServer(user: User, baseUrl: string): McpServer {
   server.registerTool(
     "danh_sach_mau",
     { description: "Các mẫu dựng video trên Muse mà bạn được dùng: mã, tên, mô tả, loại đầu vào (footage: thư mục cảnh quay; script: kịch bản), phiên bản, máy cần gì, mẫu chung hay của bạn.", inputSchema: {} },
-    async () => answer(await listTemplates(user)),
+    async () => answer(await listTemplates(user, baseUrl)),
   );
   server.registerTool(
     "bat_dau_dung",

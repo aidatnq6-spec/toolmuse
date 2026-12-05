@@ -6,11 +6,11 @@ import { RunnerSettings } from "@/components/build/RunnerSettings";
 import { ComingSoon } from "@/components/library/ComingSoon";
 import { McpConnect } from "@/components/library/McpConnect";
 import { TemplateLibrary } from "@/components/library/TemplateLibrary";
-import { canUseLibrary } from "@/lib/library/access";
+import { libraryAccess } from "@/lib/billing/entitlements";
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const [googleLast4, openrouterLast4] = await Promise.all([getUserKeyLast4(user.id), getUserKeyLast4(user.id, "openrouter")]);
+  const [googleLast4, openrouterLast4, access] = await Promise.all([getUserKeyLast4(user.id), getUserKeyLast4(user.id, "openrouter"), libraryAccess(user)]);
   return (
     <AppShell>
       <div className="flex max-w-xl flex-col gap-4">
@@ -37,7 +37,7 @@ export default async function SettingsPage() {
         <section id="mau-cua-toi" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
           <h2 className="font-bold">Mẫu của tôi</h2>
           <p className="text-sm text-muted">Skill dựng video của riêng bạn. Chỉ bạn thấy và dùng được.</p>
-          {canUseLibrary(user) ? <TemplateLibrary scope="mine" /> : <ComingSoon />}
+          {access.allowed || access.kind === "expired" ? <TemplateLibrary scope="mine" /> : <ComingSoon />}
         </section>
         <section id="may-dung" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
           <h2 className="font-bold">Máy dựng</h2>
