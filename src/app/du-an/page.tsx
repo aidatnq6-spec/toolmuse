@@ -103,7 +103,7 @@ export default async function ProjectsPage({ searchParams }: Props) {
                           {p.title}
                         </Link>
                         <p className="text-[13px] text-muted">
-                          {STATUS[p.status]} · {sourceLabel(projectSource(p.config, p.assets.length > 0))}
+                          {STATUS[p.status]} · {sourceLabel(projectSource(p.config, p.assets.length > 0, !!p.buildTemplateId))}
                           {p.scenes.length > 0 && ` · ${clips}/${p.scenes.length} clip`} · {p.updatedAt.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" })}
                         </p>
                       </div>

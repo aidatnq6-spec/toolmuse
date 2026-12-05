@@ -26,3 +26,11 @@ describe("video sources", () => {
     expect(projectSource(null, false)).toBe("blank");
   });
 });
+
+describe("Mẫu dựng source", () => {
+  it("has its own link and wins for build projects", () => {
+    expect(sourceFromParam("mau-dung")).toBe("template");
+    expect(sourceHref("template")).toBe("/tao-video?nguon=mau-dung");
+    expect(projectSource({ idea: "x" }, false, true)).toBe("template");
+  });
+});
