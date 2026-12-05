@@ -14,6 +14,11 @@ describe("presigned uploads", () => {
     expect(await headObject("lib/incoming/u1/a.zip")).toMatchObject({ size: 9 });
   });
 
+  it("signs no checksum of an empty body (real S3/R2 would refuse the real file)", async () => {
+    const url = new URL(await signedPutUrl("lib/incoming/u1/b.zip", "application/zip"));
+    expect([...url.searchParams.keys()].filter((k) => /checksum/i.test(k))).toEqual([]);
+  });
+
   it("headObject answers null for a missing key; readRange reads bytes start..end", async () => {
     expect(await headObject("lib/khong-co.zip")).toBeNull();
     await putObject("lib/r.bin", Buffer.from("0123456789"), "application/octet-stream");

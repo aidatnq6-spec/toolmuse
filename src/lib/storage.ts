@@ -17,6 +17,9 @@ const s3 = () =>
     endpoint: env.S3_ENDPOINT,
     region: env.S3_REGION,
     forcePathStyle: true,
+    // Default "WHEN_SUPPORTED" signs a CRC32 of an empty body into presigned PUT URLs, so real S3/R2 refuse the actual file.
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
     credentials: { accessKeyId: env.S3_ACCESS_KEY_ID, secretAccessKey: env.S3_SECRET_ACCESS_KEY },
   }));
 
