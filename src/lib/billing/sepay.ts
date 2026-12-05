@@ -78,17 +78,20 @@ const idNum = (id: string) => (/^\d+$/.test(id) ? BigInt(id) : BigInt(-1));
 /**
  * Catches up on transactions the webhook missed: everything after the saved cursor goes through recordPayment
  * (a transaction the webhook already recorded comes back as a duplicate). since_id is inclusive, so the cursor's
- * own transaction is skipped here.
+ * own transaction is skipped here. The very first poll (no cursor) skips what came in before Muse's first order:
+ * the bank account's older history is not Muse's business and would only fill the admin review queue.
  */
 export async function pollSepay(client: SepayClient, now = new Date()): Promise<{ seen: number; matched: number }> {
   const cursor = await db.billingCursor.findUnique({ where: { provider: "sepay" } });
   const last = cursor ? idNum(cursor.lastTxId) : BigInt(-1);
   const txs = (await client.listTransactions(cursor?.lastTxId ?? null)).filter((t) => idNum(t.id) > last).sort((a, b) => (idNum(a.id) < idNum(b.id) ? -1 : 1));
+  const firstOrder = cursor ? null : await db.order.findFirst({ orderBy: { createdAt: "asc" }, select: { createdAt: true } });
+  const before = (t: SepayTx) => !cursor && (!firstOrder || sepayTime(t.transaction_date) < firstOrder.createdAt);
   let seen = 0;
   let matched = 0;
   for (const t of txs) {
     const amount = Math.round(Number(t.amount_in));
-    if (amount > 0) {
+    if (amount > 0 && !before(t)) {
       seen++;
       const r = await recordPayment(
         { provider: "sepay", providerTxId: t.id, amountVnd: amount, content: t.transaction_content ?? "", code: t.code || null, bankRef: t.reference_number || null, txAt: sepayTime(t.transaction_date), via: "poll" },

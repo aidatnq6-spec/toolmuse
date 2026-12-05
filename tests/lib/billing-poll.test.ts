@@ -46,6 +46,23 @@ describe("pollSepay", () => {
     expect(await db.entitlement.count()).toBe(2);
   });
 
+  it("first poll does not import bank history from before Muse took orders", async () => {
+    const { user } = await authedUser();
+    const order = await createOrder(user.id, "1m", new Date("2026-12-20T00:00:00Z"));
+    const old = { ...tx("70", "tien hang thang 11"), code: "", transaction_date: "2026-11-15 09:00:00" };
+    const { client } = fake([old, tx("71", order.code)]);
+    expect(await pollSepay(client)).toEqual({ seen: 1, matched: 1 });
+    expect(await db.payment.count()).toBe(1);
+    expect(await db.billingCursor.findUniqueOrThrow({ where: { provider: "sepay" } })).toMatchObject({ lastTxId: "71" });
+  });
+
+  it("first poll with no order yet records nothing and only sets the cursor", async () => {
+    const { client } = fake([tx("80", "x"), tx("81", "y")]);
+    expect(await pollSepay(client)).toEqual({ seen: 0, matched: 0 });
+    expect(await db.payment.count()).toBe(0);
+    expect(await db.billingCursor.findUniqueOrThrow({ where: { provider: "sepay" } })).toMatchObject({ lastTxId: "81" });
+  });
+
   it("a transaction already recorded by webhook is a duplicate, not a second renewal", async () => {
     const { user } = await authedUser();
     const order = await createOrder(user.id, "1m");

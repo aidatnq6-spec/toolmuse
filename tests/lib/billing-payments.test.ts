@@ -95,6 +95,8 @@ describe("recordPayment", () => {
       const r = await recordPayment(pay(over));
       expect(r.outcome).toBe("review");
       expect(r.payment).toMatchObject({ status: "review", reason });
+      // A payment whose order was found keeps it, so the admin sees whose order it is.
+      expect(r.payment!.orderId).toBe(over.code === order.code ? order.id : null);
     }
     expect(await db.entitlement.count()).toBe(0);
     await recordPayment(pay({ code: order.code }));

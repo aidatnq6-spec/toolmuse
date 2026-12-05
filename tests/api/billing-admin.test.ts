@@ -52,8 +52,11 @@ describe("admin billing", () => {
     const order = await createOrder(k.user.id, "1m");
     const { payment } = await recordPayment(pay({ code: order.code, amountVnd: 90000 }));
     expect(payment?.status).toBe("review");
-    const overview = (await (await overviewRoute(new Request("http://localhost/x", { headers: { cookie: boss.cookie } }))).json()) as { review: { id: string }[] };
+    const overview = (await (await overviewRoute(new Request("http://localhost/x", { headers: { cookie: boss.cookie } }))).json()) as {
+      review: { id: string; orderId: string; order: { code: string; status: string; user: { email: string } } }[];
+    };
     expect(overview.review.map((p) => p.id)).toEqual([payment!.id]);
+    expect(overview.review[0]).toMatchObject({ orderId: order.id, order: { code: order.code, status: "pending", user: { email: "khach@muse.vn" } } });
     expect((await act(boss.cookie, payment!.id, { kind: "assign", email: "Khach@Muse.vn", orderId: order.id })).status).toBe(200);
     expect(await db.order.findUniqueOrThrow({ where: { id: order.id } })).toMatchObject({ status: "paid", paymentId: payment!.id });
     expect(await db.payment.findUniqueOrThrow({ where: { id: payment!.id } })).toMatchObject({ status: "matched", orderId: order.id });

@@ -29,16 +29,17 @@ const isUniqueViolation = (e: unknown) => (e as { code?: string })?.code === "P2
 
 /** Ties a payment to its order and grants the order's days, or sends it to review with the reason. */
 async function settle(tx: Prisma.TransactionClient, payment: Payment, now: Date): Promise<Payment> {
-  const review = (reason: string) => tx.payment.update({ where: { id: payment.id }, data: { status: "review", reason } });
+  // A review payment keeps the order it names, so the admin sees whose it is and can settle it against that order.
+  const review = (reason: string, orderId: string | null = null) => tx.payment.update({ where: { id: payment.id }, data: { status: "review", reason, orderId } });
   const code = findOrderCode(payment.code, payment.content);
   const order = code ? await tx.order.findUnique({ where: { code } }) : null;
   if (!order) return review("Không tìm thấy mã đơn");
-  if (order.status === "paid") return review("Đơn đã thanh toán, có thể chuyển hai lần");
-  if (payment.amountVnd < order.amountVnd) return review("Chuyển thiếu");
-  if (payment.amountVnd > order.amountVnd) return review("Chuyển dư");
+  if (order.status === "paid") return review("Đơn đã thanh toán, có thể chuyển hai lần", order.id);
+  if (payment.amountVnd < order.amountVnd) return review("Chuyển thiếu", order.id);
+  if (payment.amountVnd > order.amountVnd) return review("Chuyển dư", order.id);
   // An order past its 24 hours, or cancelled for a newer one, still takes the right amount: the customer paid.
   const { count } = await tx.order.updateMany({ where: { id: order.id, status: { not: "paid" } }, data: { status: "paid", paidAt: now, paymentId: payment.id } });
-  if (!count) return review("Đơn đã thanh toán, có thể chuyển hai lần");
+  if (!count) return review("Đơn đã thanh toán, có thể chuyển hai lần", order.id);
   await grantDays({ userId: order.userId, kind: "paid", days: order.days, orderId: order.id, paymentId: payment.id, tx }, now);
   return tx.payment.update({ where: { id: payment.id }, data: { status: "matched", orderId: order.id, reason: null } });
 }

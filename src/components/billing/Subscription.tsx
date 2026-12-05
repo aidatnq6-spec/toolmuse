@@ -101,26 +101,29 @@ export function Subscription() {
       <p className={`rounded-xl px-3 py-2 font-semibold ${a.allowed ? "bg-ok-soft text-ok" : "bg-card-2"}`}>{label}</p>
       {paidNote && <p className="font-semibold text-ok">{paidNote}</p>}
 
-      {a.kind !== "admin" &&
-        (status.bankConfigured ? (
-          <div className="flex flex-col gap-2">
+      {a.kind !== "admin" && (
+        <div className="flex flex-col gap-2">
+          {status.bankConfigured ? (
             <p className="text-muted">Dùng mẫu dựng trong Claude Code. Gói mới cộng nối tiếp sau ngày hết hạn hiện tại.</p>
-            <div className="flex flex-wrap gap-2">
-              {status.plans.map((p) => (
+          ) : (
+            <p className="rounded-xl bg-card-2 px-3 py-2 text-muted">Chưa cấu hình thanh toán.</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {status.bankConfigured &&
+              status.plans.map((p) => (
                 <Button key={p.code} variant="secondary" busy={busy === p.code} onClick={() => buy(p.code)}>
                   {p.name} · {vnd(p.priceVnd)}
                 </Button>
               ))}
-              {!a.trialUsed && (
-                <Button busy={busy === "trial"} onClick={trial}>
-                  Dùng thử {TRIAL_DAYS} ngày
-                </Button>
-              )}
-            </div>
+            {/* The trial needs no bank details. */}
+            {!a.trialUsed && (
+              <Button busy={busy === "trial"} onClick={trial}>
+                Dùng thử {TRIAL_DAYS} ngày
+              </Button>
+            )}
           </div>
-        ) : (
-          <p className="rounded-xl bg-card-2 px-3 py-2 text-muted">Chưa cấu hình thanh toán.</p>
-        ))}
+        </div>
+      )}
       <ErrorText>{error}</ErrorText>
 
       {order && order.status === "pending" && <Qr order={order} />}

@@ -21,7 +21,8 @@ const paymentSelect = {
   status: true,
   reason: true,
   note: true,
-  order: { select: { code: true, user: { select: { email: true } } } },
+  orderId: true,
+  order: { select: { code: true, status: true, user: { select: { email: true } } } },
 } satisfies Prisma.PaymentSelect;
 
 /** Everything the admin billing page shows. */

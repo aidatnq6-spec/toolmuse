@@ -54,6 +54,7 @@ function PlanRow({ plan, onSaved }: { plan: Overview["plans"][number]; onSaved: 
 function ReviewRow({ p, plans, onDone }: { p: Pay; plans: Overview["plans"]; onDone: () => Promise<void> }) {
   const [email, setEmail] = useState(p.order?.user.email ?? "");
   const [plan, setPlan] = useState(plans[0]?.code ?? "");
+  const [days, setDays] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   const act = async (what: string, body: object) => {
@@ -76,6 +77,18 @@ function ReviewRow({ p, plans, onDone }: { p: Pay; plans: Overview["plans"]; onD
         <span className="text-muted">{p.reason}</span>
       </div>
       <p className="break-all text-sm text-muted">Nội dung: {p.content || "(trống)"}</p>
+      {p.order && p.orderId && (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span>
+            Đơn <span className="font-mono">{p.order.code}</span> của {p.order.user.email} ({ORDER_STATUS[p.order.status] ?? p.order.status})
+          </span>
+          {p.order.status !== "paid" && (
+            <Button busy={busy === "order"} onClick={() => act("order", { kind: "assign", email: p.order!.user.email, orderId: p.orderId })}>
+              Gán vào đơn này
+            </Button>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <input className={`${inputClass} min-w-56 flex-1`} placeholder="Email khách" value={email} onChange={(e) => setEmail(e.target.value)} />
         <select className={inputClass} value={plan} onChange={(e) => setPlan(e.target.value)} aria-label="Gói">
@@ -85,7 +98,12 @@ function ReviewRow({ p, plans, onDone }: { p: Pay; plans: Overview["plans"]; onD
             </option>
           ))}
         </select>
-        <Button busy={busy === "assign"} disabled={!email.trim()} onClick={() => act("assign", { kind: "assign", email, planCode: plan })}>
+        <input className={`${inputClass} w-24`} inputMode="numeric" placeholder="hoặc số ngày" aria-label="Số ngày" value={days} onChange={(e) => setDays(e.target.value)} />
+        <Button
+          busy={busy === "assign"}
+          disabled={!email.trim()}
+          onClick={() => act("assign", days.trim() ? { kind: "assign", email, days: Number(days) } : { kind: "assign", email, planCode: plan })}
+        >
           Cộng ngày
         </Button>
         <Button variant="secondary" busy={busy === "refunded"} onClick={() => act("refunded", { kind: "refunded" })}>

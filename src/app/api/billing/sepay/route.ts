@@ -9,11 +9,16 @@ export async function POST(req: Request) {
   const secret = env.SEPAY_WEBHOOK_SECRET;
   if (!secret) return answer(false, 503);
   const raw = await req.text();
-  if (!verifySepay(raw, req.headers, secret)) return answer(false, 401);
+  // Logged (never the body, signature or secret) so a wrong secret or a changed SePay format does not fail silently.
+  if (!verifySepay(raw, req.headers, secret)) {
+    console.warn("[billing] webhook rejected: bad signature");
+    return answer(false, 401);
+  }
   let input;
   try {
     input = fromSepayWebhook(JSON.parse(raw));
   } catch {
+    console.warn("[billing] webhook rejected: unreadable body");
     return answer(false, 400);
   }
   if (!input) return answer(true);

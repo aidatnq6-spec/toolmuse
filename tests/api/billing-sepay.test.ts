@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { POST as webhook } from "@/app/api/billing/sepay/route";
 import { db } from "@/lib/db";
 import { createOrder } from "@/lib/billing/orders";
@@ -75,6 +75,21 @@ describe("SePay webhook", () => {
 
   it("refuses a body that is not a SePay transaction", async () => {
     expect((await send(JSON.stringify({ hello: 1 }))).status).toBe(400);
+  });
+
+  it("logs each rejection without the signature, secret or body", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const raw = body("MUSEAAAAAA");
+      const bad = "sha256=" + "ab".repeat(32);
+      await send(raw, bad);
+      await send(JSON.stringify({ hello: 1 }));
+      const lines = warn.mock.calls.map((c) => c.join(" "));
+      expect(lines).toEqual(["[billing] webhook rejected: bad signature", "[billing] webhook rejected: unreadable body"]);
+      for (const l of lines) for (const secretish of [SECRET, bad, "MUSEAAAAAA", "hello"]) expect(l).not.toContain(secretish);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("reads SePay's Vietnam-time dates", () => {
