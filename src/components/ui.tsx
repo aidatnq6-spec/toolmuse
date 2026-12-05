@@ -1,5 +1,6 @@
 "use client";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { Icon } from "@/components/icons";
 
 type Variant = "primary" | "secondary" | "ghost" | "ok";
 const VARIANTS: Record<Variant, string> = {
@@ -143,3 +144,13 @@ export const jsonInit = (method: string, body: unknown): RequestInit => ({
   headers: { "content-type": "application/json" },
   body: JSON.stringify(body),
 });
+
+/** A small grey reminder shown where it matters (uploading a person's photo, posting a video). */
+export const Notice = ({ children, className = "" }: { children: ReactNode; className?: string }) => (
+  <p className={`flex items-start gap-1.5 text-xs leading-snug text-muted ${className}`}>
+    <Icon name="info" className="mt-px size-3.5 shrink-0" />
+    <span>{children}</span>
+  </p>
+);
+
+export const AI_LABEL_NOTICE = "Khi đăng TikTok, hãy bật nhãn “Nội dung do AI tạo”.";

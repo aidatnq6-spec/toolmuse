@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Button, ErrorText, Segmented, Spinner, StatusBadge, api, inputClass, jsonInit } from "@/components/ui";
+import { AI_LABEL_NOTICE, Button, ErrorText, Notice, Segmented, Spinner, StatusBadge, api, inputClass, jsonInit } from "@/components/ui";
 import type { StudioProps } from "@/components/studio/Studio";
 import type { RenderDTO } from "@/lib/project/status";
 
@@ -198,6 +198,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
                   ↓ Tải video
                 </a>
               )}
+              <Notice className="self-start">{AI_LABEL_NOTICE}</Notice>
             </>
           ) : (
             <div className="flex min-h-48 w-full items-center justify-center rounded-xl border border-dashed border-border text-xs text-muted">
@@ -222,7 +223,6 @@ export function MergePanel({ data, refresh }: StudioProps) {
         </div>
         <p className="mb-2 text-xs text-muted">Mẫu viết caption cho TikTok / Reels / Shopee Video, có hashtag đúng năm.</p>
         <textarea readOnly className={`${inputClass} w-full`} rows={4} value={captionText} placeholder="Caption và hashtag hiện ở đây sau khi ghép phim" />
-        <p className="mt-1 text-xs text-muted">Video có người do A.I tạo — nhớ bật nhãn nội dung A.I khi đăng.</p>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"

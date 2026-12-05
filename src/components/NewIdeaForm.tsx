@@ -1,16 +1,21 @@
 "use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
-import { Button, ErrorText, Segmented, api, inputClass, jsonInit } from "@/components/ui";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Icon, type IconName } from "@/components/icons";
+import { Button, ErrorText, api, inputClass, jsonInit } from "@/components/ui";
+import { SOURCES, SOURCE_PARAM, sourceFromParam, sourceHref, type Source } from "@/lib/project/sources";
 
-type Source = "idea" | "article" | "reference";
-const SOURCES = [["idea", "Ý tưởng"], ["article", "Bài viết"], ["reference", "Video mẫu"]] as const;
+const ICON: Record<Source, IconName> = { idea: "bulb", article: "doc", reference: "video", blank: "plus" };
 const isLink = (text: string) => /^https?:\/\/\S+$/i.test(text.trim());
 
-/** "Tạo video": from an idea, an article or someone else's video. Muse makes the project and starts writing the script. */
+/**
+ * "Tạo Video": pick a source card, fill in the form below it. From an idea, an article or someone
+ * else's video Muse makes the project and starts writing the script; "Tự làm từ đầu" makes an empty one.
+ */
 export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; offline: boolean }) {
   const router = useRouter();
-  const [source, setSource] = useState<Source>("idea");
+  // The chosen card lives in the URL (?nguon=...), so a link can open any of them.
+  const source = sourceFromParam(useSearchParams().get(SOURCE_PARAM));
   const [idea, setIdea] = useState("");
   const [article, setArticle] = useState("");
   const [link, setLink] = useState("");
@@ -23,12 +28,13 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
 
   const ready = source === "article" ? !!article.trim() : !!idea.trim() && (source === "idea" || !!file || !!link.trim());
 
-  const pick = (s: Source) => {
-    setSource(s);
+  useEffect(() => {
     setError(undefined);
     // An article without narration would lose its content.
-    if (s === "article") setDialogue(true);
-  };
+    if (source === "article") setDialogue(true);
+  }, [source]);
+
+  const pick = (s: Source) => router.replace(sourceHref(s), { scroll: false });
 
   const submit = async () => {
     setBusy(true);
@@ -57,13 +63,53 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
     }
   };
 
+  const createBlank = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const { id } = await api<{ id: string }>("/api/projects", jsonInit("POST", {}));
+      router.push(`/du-an/${id}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Không tạo được dự án");
+      setBusy(false);
+    }
+  };
+
   return (
-    <div className="panel p-5">
-      <h2 className="mb-3 text-base font-bold">Tạo video từ</h2>
-      <div className="mb-2 max-w-md">
-        <Segmented value={source} options={SOURCES} onChange={pick} />
+    <div className="flex flex-col gap-4">
+      <div role="group" aria-label="Tạo video từ" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {SOURCES.map((s) => {
+          const on = s.source === source;
+          return (
+            <button
+              key={s.source}
+              type="button"
+              aria-pressed={on}
+              onClick={() => pick(s.source)}
+              className={`flex min-h-32 flex-col items-start gap-1.5 rounded-[14px] border-2 bg-card p-4 text-left transition ${
+                on ? "border-accent shadow-[0_4px_14px_rgba(29,40,112,0.12)]" : "border-transparent hover:border-border"
+              }`}
+            >
+              <Icon name={ICON[s.source]} className="size-6.5" />
+              <span className="text-[15px] font-bold">{s.label}</span>
+              <span className="text-[13px] leading-snug text-muted">{s.hint}</span>
+            </button>
+          );
+        })}
       </div>
 
+      <div className="panel p-5">
+      {source === "blank" ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-[1_1_320px] text-sm leading-relaxed">
+            Muse tạo một dự án trống và mở Studio. Bạn tự tải ảnh nhân vật, sản phẩm, logo, nhạc, rồi tự viết hoặc nhờ Muse viết từng cảnh.
+          </p>
+          <Button busy={busy} onClick={createBlank}>
+            Tạo dự án trống
+          </Button>
+        </div>
+      ) : (
+      <>
       {source === "article" && (
         <textarea
           className={`${inputClass} mb-2 w-full`}
@@ -157,7 +203,10 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
           Tạo video
         </Button>
       </div>
+      </>
+      )}
       <ErrorText>{error}</ErrorText>
+      </div>
     </div>
   );
 }
