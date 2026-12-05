@@ -2,6 +2,7 @@ import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/require-user";
 import { userAttention } from "@/lib/admin/office";
+import { BUILD_STATUS } from "@/lib/build/labels";
 import { projectSource, sourceLabel } from "@/lib/project/sources";
 import { signedUrl } from "@/lib/storage";
 import { AppShell } from "@/components/AppShell";
@@ -40,6 +41,7 @@ export default async function ProjectsPage({ searchParams }: Props) {
         renders: { where: { status: "done", outputKey: { not: null } }, orderBy: { createdAt: "desc" }, take: 1, select: { reviewStatus: true, outputKey: true, createdAt: true } },
         scenes: { select: { videoStatus: true } },
         assets: { where: { kind: "reference" }, select: { id: true }, take: 1 },
+        builds: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true } },
       },
     }),
     userAttention(user.id),
@@ -94,7 +96,10 @@ export default async function ProjectsPage({ searchParams }: Props) {
           ) : (
             <ul className="divide-y divide-border border-t border-border">
                 {projects.map((p) => {
-                  const badge = failed.has(p.id) ? FAILED : p.renders[0] && REVIEW[p.renders[0].reviewStatus];
+                  const build = p.builds[0];
+                  // A template build reads by its build until the video is in; then by review, like any project.
+                  const badge =
+                    build && build.status !== "done" ? BUILD_STATUS[build.status] : failed.has(p.id) ? FAILED : p.renders[0] && REVIEW[p.renders[0].reviewStatus];
                   const clips = p.scenes.filter((s) => s.videoStatus === "done").length;
                   return (
                     <li key={p.id} className="flex flex-wrap items-center gap-2.5 py-3">
@@ -103,7 +108,7 @@ export default async function ProjectsPage({ searchParams }: Props) {
                           {p.title}
                         </Link>
                         <p className="text-[13px] text-muted">
-                          {STATUS[p.status]} · {sourceLabel(projectSource(p.config, p.assets.length > 0, !!p.buildTemplateId))}
+                          {!build && `${STATUS[p.status]} · `}{sourceLabel(projectSource(p.config, p.assets.length > 0, !!p.buildTemplateId))}
                           {p.scenes.length > 0 && ` · ${clips}/${p.scenes.length} clip`} · {p.updatedAt.toLocaleString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" })}
                         </p>
                       </div>
