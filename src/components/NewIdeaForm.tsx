@@ -58,8 +58,8 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
   };
 
   return (
-    <div className="mb-6 rounded-xl border border-border bg-card p-4">
-      <h2 className="mb-2 font-semibold">Tạo video từ</h2>
+    <div className="panel p-5">
+      <h2 className="mb-3 text-base font-bold">Tạo video từ</h2>
       <div className="mb-2 max-w-md">
         <Segmented value={source} options={SOURCES} onChange={pick} />
       </div>
@@ -87,7 +87,27 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
               onChange={(e) => setLink(e.target.value)}
             />
             <span className="text-muted">hoặc</span>
-            <input type="file" accept="video/mp4,video/quicktime" aria-label="File video mẫu" className="max-w-60 text-xs" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <label className="cursor-pointer rounded-lg border border-border px-3 py-2 font-medium focus-within:border-accent hover:border-accent hover:text-accent">
+              Tải file lên
+              <input
+                type="file"
+                accept="video/mp4,video/quicktime"
+                className="sr-only"
+                onChange={(e) => {
+                  const picked = e.target.files?.[0];
+                  if (picked) setFile(picked);
+                  e.target.value = ""; // so the same file can be picked again after removing it
+                }}
+              />
+            </label>
+            {file && (
+              <span className="flex min-w-0 items-center gap-1 text-xs text-muted">
+                <span className="max-w-48 truncate">{file.name}</span>
+                <button type="button" aria-label="Bỏ file" className="px-1 hover:text-accent" onClick={() => setFile(null)}>
+                  ✕
+                </button>
+              </span>
+            )}
           </div>
           <p className="text-xs text-muted">
             Muse học cách mở đầu, bố cục và nhịp của video mẫu, không chép nội dung. Video TikTok, Facebook: tải file về máy rồi chọn ở đây. Nên dùng video dưới 3 phút.
@@ -130,10 +150,10 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
           </select>
         </label>
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={dialogue} onChange={(e) => setDialogue(e.target.checked)} className="accent-yellow-400" />
+          <input type="checkbox" checked={dialogue} onChange={(e) => setDialogue(e.target.checked)} className="accent-accent" />
           Có lời thoại
         </label>
-        <Button busy={busy} disabled={!ready} onClick={submit}>
+        <Button className="ml-auto" busy={busy} disabled={!ready} onClick={submit}>
           Tạo video
         </Button>
       </div>

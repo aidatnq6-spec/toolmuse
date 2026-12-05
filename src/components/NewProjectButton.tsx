@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Icon } from "@/components/icons";
 import { Button, api, jsonInit } from "@/components/ui";
 
 export function NewProjectButton() {
@@ -19,7 +20,8 @@ export function NewProjectButton() {
         }
       }}
     >
-      + Tạo video mới
+      <Icon name="plus" />
+      Dự án trống
     </Button>
   );
 }

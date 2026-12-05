@@ -16,7 +16,10 @@ function readTabs(): Tab[] {
   }
 }
 
-/** Top bar: Muse, tabs of recently opened projects, "+ Mới", progress counters and navigation. */
+/** Drops a deleted project from the recent tabs. */
+export const forgetTab = (id: string) => localStorage.setItem(KEY, JSON.stringify(readTabs().filter((t) => t.id !== id)));
+
+/** Project title with progress, then the recently opened projects as chips and "+ Mới". */
 export function ProjectTabs({ project, counts }: { project: Tab; counts: { images: [number, number]; videos: [number, number] } }) {
   const router = useRouter();
   const [tabs, setTabs] = useState<Tab[]>([project]);
@@ -46,37 +49,36 @@ export function ProjectTabs({ project, counts }: { project: Tab; counts: { image
   }
 
   return (
-    <header className="flex items-center gap-2 border-b border-border bg-card px-3 py-1.5 text-sm">
-      <Link href="/du-an" className="mr-2 text-base font-extrabold tracking-tight text-accent">
-        Muse
-      </Link>
-      <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+    <header className="mb-4 flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="mr-auto min-w-0">
+          <h1 className="text-[22px] font-bold [overflow-wrap:anywhere]">{project.title}</h1>
+          <p className="text-sm text-muted">
+            {counts.images[1] ? `${counts.images[0]}/${counts.images[1]} ảnh · ${counts.videos[0]}/${counts.videos[1]} clip` : "Chưa có kịch bản"}
+          </p>
+        </div>
+        <Link href="/du-an" className="inline-flex min-h-10 items-center rounded-lg border border-border bg-card px-4 text-sm font-semibold hover:border-accent">
+          Về danh sách dự án
+        </Link>
+      </div>
+      <nav aria-label="Dự án mở gần đây" className="flex items-center gap-2 overflow-x-auto text-sm">
         {tabs.map((t) => (
           <span
             key={t.id}
-            className={`group flex shrink-0 items-center gap-1 rounded-md px-2.5 py-1 ${t.id === project.id ? "bg-card-2 text-foreground" : "text-muted hover:text-foreground"}`}
+            className={`flex shrink-0 items-center rounded-lg ${t.id === project.id ? "bg-accent text-accent-fg" : "bg-card text-foreground"}`}
           >
-            <Link href={`/du-an/${t.id}`} className="max-w-44 truncate">
+            <Link href={`/du-an/${t.id}`} aria-current={t.id === project.id ? "page" : undefined} className="max-w-44 truncate py-2 pl-3">
               {t.title}
             </Link>
-            <button onClick={() => close(t.id)} className="text-muted opacity-0 group-hover:opacity-100" aria-label={`Đóng ${t.title}`}>
+            <button type="button" onClick={() => close(t.id)} className="px-2.5 py-2 opacity-70 hover:opacity-100" aria-label={`Đóng ${t.title}`}>
               ×
             </button>
           </span>
         ))}
-        <button onClick={create} disabled={creating} className="shrink-0 rounded-md px-2.5 py-1 font-semibold text-accent hover:bg-card-2">
+        <button type="button" onClick={create} disabled={creating} className="shrink-0 rounded-lg px-3 py-2 font-semibold text-accent hover:bg-card">
           + Mới
         </button>
       </nav>
-      <span className="hidden shrink-0 text-xs text-muted sm:inline" title="Ảnh · video đã xong">
-        🖼 {counts.images[0]}/{counts.images[1]} · 🎬 {counts.videos[0]}/{counts.videos[1]}
-      </span>
-      <Link href="/video" className="hidden shrink-0 rounded-md px-2 py-1 text-muted hover:text-foreground sm:inline">
-        Video
-      </Link>
-      <Link href="/cai-dat" className="shrink-0 rounded-md px-2 py-1 text-muted hover:text-foreground">
-        Cài đặt
-      </Link>
     </header>
   );
 }

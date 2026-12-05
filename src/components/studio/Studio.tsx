@@ -15,7 +15,7 @@ export type StudioProps = {
   openLightbox: (item: LightboxItem) => void;
 };
 
-/** The single-screen Studio: settings column on the left, scenes and merge panel on the right. */
+/** The single-screen Studio: steps on top, settings on the left, scenes and merge panel on the right. */
 export function Studio({ initial, sceneSeconds }: { initial: ProjectStatusDTO; sceneSeconds: number }) {
   const [data, setData] = useState(initial);
   const [lightbox, setLightbox] = useState<LightboxItem | null>(null);
@@ -38,18 +38,19 @@ export function Studio({ initial, sceneSeconds }: { initial: ProjectStatusDTO; s
   const showMerge = st.done[2] || data.renders.length > 0;
 
   return (
-    <div className="flex min-h-dvh flex-col lg:h-dvh">
+    <div className="max-lg:pb-48">
       <ProjectTabs project={{ id, title: data.project.title }} counts={st.counts} />
-      <div className="flex flex-1 flex-col lg:min-h-0 lg:flex-row">
+      {/* flex, not grid: a sticky grid item cannot leave its own row */}
+      <div className="flex flex-wrap items-start gap-4">
         <Sidebar
           {...props}
           st={st}
           sceneSeconds={sceneSeconds}
           onMerge={() => mergeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
         />
-        <main className="flex-1 px-4 pb-36 pt-4 lg:min-h-0 lg:overflow-y-auto lg:px-6 lg:pb-8">
+        <div className="w-full min-w-0 lg:w-0 lg:flex-1">
           {data.mockMedia && (
-            <p className="mb-4 rounded-lg border border-accent/30 bg-accent/10 px-3 py-2 text-xs text-accent">
+            <p className="mb-4 rounded-xl bg-warn-soft px-3 py-2 text-xs text-warn">
               {data.mediaMode === "offline"
                 ? "Chế độ offline: kịch bản, caption theo mẫu; ảnh và video cảnh làm từ ảnh bạn tải lên. Không gọi Google, không tốn phí."
                 : "Chế độ thử: ảnh và video cảnh được làm từ ảnh bạn tải lên (không gọi Google, không tốn phí)."}
@@ -57,11 +58,11 @@ export function Studio({ initial, sceneSeconds }: { initial: ProjectStatusDTO; s
           )}
           <SceneColumns {...props} />
           {showMerge && (
-            <div ref={mergeRef} id="ghep-phim" className="mt-8 scroll-mt-4">
+            <div ref={mergeRef} id="ghep-phim" className="mt-4 scroll-mt-16 lg:scroll-mt-40">
               <MergePanel {...props} />
             </div>
           )}
-        </main>
+        </div>
       </div>
       {lightbox && <Lightbox item={lightbox} onClose={() => setLightbox(null)} />}
     </div>

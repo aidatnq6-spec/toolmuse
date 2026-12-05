@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { OfficeRoom, OfficeSnapshot, RoomId } from "@/lib/admin/office";
-import { AttentionBar } from "@/components/office/AttentionBar";
+import { OfficeLists } from "@/components/office/AttentionLists";
 import { OfficeScene } from "@/components/office/OfficeScene";
 import { roomById } from "@/components/office/layout";
 
@@ -44,13 +44,12 @@ export default function OfficeView() {
   }, [hidden, load]);
 
   return (
-    <div className="flex flex-col gap-3">
-      {snap && <AttentionBar items={snap.attention} />}
-      <div className="flex flex-col gap-3 md:flex-row">
-        <div className="relative isolate h-[70vh] min-w-0 flex-1 overflow-hidden rounded-xl border border-border">
+    <div>
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
+        <div className="relative isolate h-[70vh] min-w-0 overflow-hidden rounded-[14px]">
           <OfficeScene snapshot={snap} selected={selected} onSelect={setSelected} paused={hidden} resetSignal={reset} />
           <div className="absolute right-3 top-3 z-50 flex items-center gap-2">
-            {offline && <span className="rounded-full bg-red-400/20 px-2 py-0.5 text-[11px] text-red-300">Mất kết nối, đang thử lại…</span>}
+            {offline && <span className="rounded-full bg-danger-soft px-2 py-0.5 text-[11px] text-danger">Mất kết nối, đang thử lại…</span>}
             <button
               type="button"
               onClick={() => {
@@ -64,7 +63,10 @@ export default function OfficeView() {
           </div>
           {!snap && !offline && <p className="absolute inset-x-0 bottom-3 text-center text-xs text-muted">Đang tải dữ liệu…</p>}
         </div>
-        {selected && snap && <RoomPanel id={selected} room={snap.rooms[selected]} onClose={() => setSelected(null)} />}
+        <div className="flex min-w-0 flex-col gap-4">
+          {selected && snap && <RoomPanel id={selected} room={snap.rooms[selected]} onClose={() => setSelected(null)} />}
+          {snap && <OfficeLists snap={snap} />}
+        </div>
       </div>
     </div>
   );
@@ -95,10 +97,11 @@ function RoomPanel({ id, room, onClose }: { id: RoomId; room: OfficeRoom; onClos
     );
 
   return (
-    <aside className="flex max-h-[70vh] w-full shrink-0 flex-col gap-3 overflow-y-auto rounded-xl border border-border bg-card p-3 md:w-80">
+    <aside className="flex max-h-[70vh] shrink-0 flex-col gap-3 overflow-y-auto panel p-5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <h2 className="font-bold" style={{ color: def.color }}>
+          <h2 className="flex items-center gap-2 font-bold">
+            <span aria-hidden className="size-3 rounded-full" style={{ background: def.color }} />
             {def.title}
           </h2>
           <p className="text-xs text-muted">{def.role}</p>

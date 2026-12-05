@@ -13,7 +13,7 @@ export function Lightbox({ item, onClose }: { item: LightboxItem; onClose: () =>
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/85 p-4" onClick={onClose} role="dialog" aria-modal>
-      <div className="flex w-full max-w-3xl items-center justify-between text-sm font-semibold" onClick={(e) => e.stopPropagation()}>
+      <div className="flex w-full max-w-3xl items-center justify-between text-sm font-semibold text-white" onClick={(e) => e.stopPropagation()}>
         <span>{item.title}</span>
         <button onClick={onClose} className="rounded-full bg-white/10 px-3 py-1 text-lg leading-none" aria-label="Đóng">
           ×

@@ -53,8 +53,8 @@ export function ImageSlots({ data, refresh }: { data: ProjectStatusDTO; refresh:
                 <>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={asset.url} alt={label} className="size-full object-cover" />
-                  <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1 py-0.5 text-center text-[10px]">{label}</span>
-                  <button onClick={() => remove(asset.id)} className="absolute right-1 top-1 rounded-full bg-black/70 px-1.5 text-xs" aria-label={`Xóa ${label}`}>
+                  <span className="absolute inset-x-0 bottom-0 bg-black/60 px-1 py-0.5 text-center text-[10px] text-white">{label}</span>
+                  <button onClick={() => remove(asset.id)} className="absolute right-1 top-1 rounded-full bg-black/70 px-1.5 text-xs text-white" aria-label={`Xóa ${label}`}>
                     ×
                   </button>
                 </>
