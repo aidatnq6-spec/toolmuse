@@ -46,3 +46,11 @@ export async function cleanupOldMedia(now: Date): Promise<{ deleted: number }> {
   if (deleted) console.log(`[cleanup] deleted ${deleted} objects from ${projects.length} projects`);
   return { deleted };
 }
+
+/** Deletes template zips uploaded but never confirmed (abandoned or failed uploads) once they are a day old. */
+export async function cleanupIncoming(now: Date): Promise<{ deleted: number }> {
+  const keys = await listOlderThan("lib/incoming/", new Date(now.getTime() - DAY));
+  for (const key of keys) await deleteObject(key);
+  if (keys.length) console.log(`[cleanup] deleted ${keys.length} abandoned template uploads`);
+  return { deleted: keys.length };
+}

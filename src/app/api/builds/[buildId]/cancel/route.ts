@@ -13,9 +13,10 @@ export const POST = (req: Request, { params }: Ctx) =>
   withUser(req, async (user) => {
     const build = await db.build.findFirst({ where: { id: (await params).buildId, userId: user.id } });
     if (!build) return notFound();
+    // An MCP build has no process for Muse to stop: it ends now, and Claude hears so at its next report.
     const runner = build.runnerId ? await db.runner.findUnique({ where: { id: build.runnerId }, select: { lastSeenAt: true } }) : null;
     const lost = !runner?.lastSeenAt || Date.now() - runner.lastSeenAt.getTime() > LOST_AFTER_MS;
-    const now: ("queued" | "running")[] = build.status === "queued" ? ["queued"] : build.status === "running" && lost ? ["running"] : [];
+    const now: ("queued" | "running")[] = build.status === "queued" ? ["queued"] : build.status === "running" && (lost || build.source === "mcp") ? ["running"] : [];
     if (now.length) {
       const { count } = await db.build.updateMany({ where: { id: build.id, status: { in: now } }, data: { status: "cancelled", error: CANCELLED, finishedAt: new Date() } });
       if (count) {

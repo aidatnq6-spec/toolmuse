@@ -20,6 +20,12 @@ export const appendLog = (log: string[], more: string[]) => [...log, ...more.map
 export const LOST_AFTER_MS = 5 * 60_000;
 /** Log lines shown on the project page. */
 export const VIEW_LOG_LINES = 30;
+/** MCP builds have no heartbeat: silent this long means Claude is out of touch. */
+export const MCP_LOST_AFTER_MS = 30 * 60_000;
+/** An MCP build still running after this long is failed by the worker. */
+export const MCP_MAX_MS = 6 * 3600_000;
+export const BUILD_OVER = "Việc dựng đã kết thúc";
+export const MCP_TOO_LONG = "Quá 6 giờ mà Claude chưa báo xong";
 
 export type BuildViewDTO = {
   project: { id: string; title: string };
@@ -28,6 +34,8 @@ export type BuildViewDTO = {
     templateId: string;
     templateName: string;
     status: "queued" | "running" | "done" | "failed" | "cancelled";
+    /** "runner": the build machine; "mcp": Claude Code through /api/mcp. */
+    source: "runner" | "mcp";
     step: string | null;
     log: string[];
     error: string | null;
@@ -65,7 +73,12 @@ export async function getBuildView(userId: string, projectId: string, now = new 
       cancelRequested: build.cancelRequested,
       startedAt: build.startedAt?.toISOString() ?? null,
       finishedAt: build.finishedAt?.toISOString() ?? null,
-      runnerLost: build.status === "running" && (!lastSeen || now.getTime() - lastSeen.getTime() > LOST_AFTER_MS),
+      source: build.source === "mcp" ? "mcp" : "runner",
+      runnerLost:
+        build.status === "running" &&
+        (build.source === "mcp"
+          ? !build.lastReportAt || now.getTime() - build.lastReportAt.getTime() > MCP_LOST_AFTER_MS
+          : !lastSeen || now.getTime() - lastSeen.getTime() > LOST_AFTER_MS),
     },
     runnerOnline: runnerOnline(lastSeen, now),
     render: render ? await renderDTO(render, project.title) : null,

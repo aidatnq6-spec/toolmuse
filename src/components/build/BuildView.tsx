@@ -54,6 +54,7 @@ export function BuildView({ initial }: { initial: BuildViewDTO }) {
   };
 
   const badge = BUILD_STATUS[build.status];
+  const viaClaude = build.source === "mcp";
   return (
     <div className="mx-auto flex max-w-[920px] flex-col gap-4">
       <header className="flex flex-wrap items-center gap-3">
@@ -69,7 +70,7 @@ export function BuildView({ initial }: { initial: BuildViewDTO }) {
         <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${badge.cls}`}>{badge.label}</span>
       </header>
 
-      {build.runnerLost && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">Máy dựng mất kết nối</p>}
+      {build.runnerLost && <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{viaClaude ? "Claude mất liên lạc" : "Máy dựng mất kết nối"}</p>}
 
       {build.status === "queued" && (
         <section className="panel p-5 text-sm">
@@ -85,7 +86,7 @@ export function BuildView({ initial }: { initial: BuildViewDTO }) {
       {build.status === "running" && (
         <section className="panel flex flex-col gap-3 p-5">
           <div className="flex flex-wrap items-baseline gap-2">
-            <span className="mr-auto font-semibold">{build.step ?? "Đang khởi động…"}</span>
+            <span className="mr-auto font-semibold">{build.step ?? (viaClaude ? "Đang chờ Claude báo…" : "Đang khởi động…")}</span>
             {build.startedAt && now && <span className="text-xs text-muted">Đã chạy {elapsed(build.startedAt, now)}</span>}
           </div>
           <pre className="max-h-80 overflow-auto rounded-xl bg-[#0f1424] p-3 text-[12px] leading-relaxed whitespace-pre-wrap text-[#d6dcf5]">

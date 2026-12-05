@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { db } from "@/lib/db";
-import { recoverInterruptedJobs, INTERRUPTED } from "@/worker/recovery";
+import { failOverdueMcpBuilds, recoverInterruptedJobs, INTERRUPTED } from "@/worker/recovery";
 import { registerHandler, runJob } from "@/worker/runner";
 import { resetDb } from "../helpers/db";
 import { startFakeS3 } from "../helpers/s3";
@@ -94,5 +94,21 @@ describe("runner failures before the handler runs", () => {
     await runJob(job.id);
     const after = await db.scene.findUniqueOrThrow({ where: { id: scene.id } });
     expect(after).toMatchObject({ imageStatus: "failed", error: "Bạn chưa nhập API key" });
+  });
+});
+
+describe("failOverdueMcpBuilds", () => {
+  it("fails MCP builds running over 6 hours, and leaves runner builds alone", async () => {
+    const user = await db.user.create({ data: { email: "mcp@muse.vn", passwordHash: "x" } });
+    const make = async (source: string) => {
+      const p = await db.project.create({ data: { userId: user.id, title: "P", config: {}, status: "rendering" } });
+      return db.build.create({ data: { userId: user.id, projectId: p.id, source, templateId: "x", templateName: "X", input: {}, status: "running", startedAt: new Date(Date.now() - (6 * 60 + 1) * 60_000) } });
+    };
+    const mcp = await make("mcp");
+    const runner = await make("runner");
+    expect(await failOverdueMcpBuilds()).toBe(1);
+    expect(await db.build.findUniqueOrThrow({ where: { id: mcp.id } })).toMatchObject({ status: "failed", error: "Quá 6 giờ mà Claude chưa báo xong" });
+    expect((await db.project.findUniqueOrThrow({ where: { id: mcp.projectId } })).status).toBe("draft");
+    expect((await db.build.findUniqueOrThrow({ where: { id: runner.id } })).status).toBe("running");
   });
 });

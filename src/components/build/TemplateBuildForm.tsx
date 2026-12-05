@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Field, Spinner, api, inputClass, jsonInit } from "@/components/ui";
 import type { TemplateInfo } from "@/lib/build/catalog";
+import { LibraryTemplates } from "@/components/library/LibraryTemplates";
 
 export type RunnerTemplate = TemplateInfo & { hidden: boolean };
 export type RunnerView = {
@@ -16,8 +17,18 @@ export type RunnerView = {
 
 export const SETTINGS_RUNNER_HREF = "/cai-dat#may-dung";
 
-/** "Mẫu dựng" on Tạo Video: pick one of the build machine's templates, give it its input, send it. */
+/** "Mẫu dựng" on Tạo Video: Muse's templates for Claude Code (if the user has access), then the build machine's. */
 export function TemplateBuildForm() {
+  return (
+    <div className="flex flex-col gap-6">
+      <LibraryTemplates />
+      <MachineBuildForm />
+    </div>
+  );
+}
+
+/** Pick one of the build machine's templates, give it its input, send it. */
+function MachineBuildForm() {
   const router = useRouter();
   const [runner, setRunner] = useState<RunnerView | null>();
   const [picked, setPicked] = useState<string>();
