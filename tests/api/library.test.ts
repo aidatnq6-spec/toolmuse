@@ -3,6 +3,7 @@ import { POST as startUpload } from "@/app/api/library/uploads/route";
 import { POST as confirmUpload } from "@/app/api/library/uploads/confirm/route";
 import { GET as listTemplates } from "@/app/api/library/templates/route";
 import { PATCH as patchTemplate, DELETE as deleteTemplate } from "@/app/api/library/templates/[id]/route";
+import { GET as usableRoute } from "@/app/api/library/usable/route";
 import { db } from "@/lib/db";
 import { headObject, putObject } from "@/lib/storage";
 import { listUsableTemplates } from "@/lib/library/templates";
@@ -139,5 +140,27 @@ describe("listUsableTemplates", () => {
     const usable = await listUsableTemplates(a.user.id);
     expect(usable.map((t) => [t.slug, t.mine]).sort()).toEqual([["concept-02-lam-phat-long", false], ["rieng-cua-a", true]]);
     expect(usable[0]).toMatchObject({ version: "1.6.0", requirements: ["Card NVIDIA", "Python 3.11 + numpy, opencv-python"] });
+  });
+});
+
+describe("GET /api/library/usable", () => {
+  const usable = (cookie: string) => usableRoute(new Request("http://localhost/api/library/usable", { headers: { cookie } }));
+
+  it("is closed to people not on the list", async () => {
+    const { cookie } = await authedUser("la@muse.vn");
+    const res = await usable(cookie);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "Tính năng này sắp ra mắt" });
+  });
+
+  it("lists shared templates and my own", async () => {
+    const boss = await authedUser("boss@muse.vn");
+    const a = await authedUser("thu@muse.vn");
+    await uploadZip(boss.cookie, "shared", await conceptZip());
+    await uploadZip(a.cookie, "mine", await conceptZip({ id: "rieng-cua-a", name: "Riêng A", starter_prompt: "/rieng-cua-a với kịch bản:" }));
+    const res = await usable(a.cookie);
+    expect(res.status).toBe(200);
+    const { templates } = (await res.json()) as { templates: { slug: string; mine: boolean; input: string }[] };
+    expect(templates.map((t) => [t.slug, t.mine, t.input])).toEqual([["rieng-cua-a", true, "script"], ["concept-02-lam-phat-long", false, "footage"]]);
   });
 });
