@@ -28,6 +28,16 @@ const product = () =>
     <rect x="380" y="560" width="120" height="80" rx="10" fill="#e0a800"/><text x="440" y="615" font-size="44" text-anchor="middle" fill="#b00" font-family="Arial">PHÚC</text>
     <text x="500" y="900" font-size="64" text-anchor="middle" font-family="Arial" fill="#b00">Dê nỉ nhung Tết</text></svg>`)).png().toBuffer();
 
+/** The bits of GET /api/projects/[id] this script reads. */
+type SceneStatus = { id: string; index: number; title: string; dialogue: string; imageStatus: string; videoStatus: string; error: string | null };
+type RenderStatus = { status: string; error: string | null; downloadUrl: string; caption: string | null; hashtags: string[] };
+type ProjectStatus = {
+  project: { globalStyle: string | null };
+  scriptJob: { status: string; error: string | null } | null;
+  scenes: SceneStatus[];
+  renders: RenderStatus[];
+};
+
 async function main() {
   const user = await db.user.findUniqueOrThrow({ where: { email: EMAIL } });
   const cookie = `${SESSION_COOKIE}=${await createSession(user.id)}`;
@@ -38,8 +48,8 @@ async function main() {
     return body;
   };
   const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const status = (id: string) => call(`/api/projects/${id}`);
-  const waitFor = async (id: string, label: string, done: (s: any) => boolean, maxSec = 240) => {
+  const status = (id: string): Promise<ProjectStatus> => call(`/api/projects/${id}`);
+  const waitFor = async (id: string, label: string, done: (s: ProjectStatus) => boolean, maxSec = 240) => {
     const t0 = Date.now();
     for (;;) {
       const s = await status(id);
@@ -82,11 +92,11 @@ async function main() {
   console.log("✓ style, titles, mute flag, logo");
 
   await call(`/api/projects/${id}/scenes/images`, { method: "POST" });
-  await waitFor(id, "scene images", (s) => s.scenes.every((x: any) => x.imageStatus === "done" || x.imageStatus === "failed"));
+  await waitFor(id, "scene images", (s) => s.scenes.every((x) => x.imageStatus === "done" || x.imageStatus === "failed"));
   await call(`/api/projects/${id}/scenes/videos`, { method: "POST" });
-  const s2 = await waitFor(id, "scene videos", (s) => s.scenes.every((x: any) => x.videoStatus === "done" || x.videoStatus === "failed"));
-  const failed = s2.scenes.filter((x: any) => x.videoStatus !== "done");
-  if (failed.length) throw new Error("scene failures: " + JSON.stringify(failed.map((x: any) => x.error)));
+  const s2 = await waitFor(id, "scene videos", (s) => s.scenes.every((x) => x.videoStatus === "done" || x.videoStatus === "failed"));
+  const failed = s2.scenes.filter((x) => x.videoStatus !== "done");
+  if (failed.length) throw new Error("scene failures: " + JSON.stringify(failed.map((x) => x.error)));
 
   await call(`/api/projects/${id}/render`, json("POST", { subtitles: true, subtitleStyle: "tiktok", fontSize: "vua", position: "duoi", speed: 1, ctaEnd: true, ctaText: "Bấm giỏ hàng mua ngay", logoAssetId: logo.id, trimSilence: true }));
   const s3 = await waitFor(id, "render", (s) => s.renders[0] && ["done", "failed"].includes(s.renders[0].status));

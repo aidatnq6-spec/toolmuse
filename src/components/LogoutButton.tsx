@@ -5,7 +5,7 @@ export function LogoutButton() {
   const router = useRouter();
   return (
     <button
-      className="rounded-lg px-2 py-2 text-muted hover:bg-card sm:px-3"
+      className="min-h-11 rounded-lg px-3.5 text-sm font-semibold text-nav-fg hover:text-white"
       onClick={async () => {
         await fetch("/api/auth/dang-xuat", { method: "POST" });
         router.push("/dang-nhap");

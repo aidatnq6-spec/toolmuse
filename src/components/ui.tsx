@@ -4,9 +4,9 @@ import type { ButtonHTMLAttributes, ReactNode } from "react";
 type Variant = "primary" | "secondary" | "ghost" | "ok";
 const VARIANTS: Record<Variant, string> = {
   primary: "bg-accent text-accent-fg hover:opacity-90",
-  secondary: "border border-border bg-card-2 hover:border-accent",
+  secondary: "border border-border bg-card-2 text-foreground hover:border-accent",
   ghost: "hover:bg-card-2",
-  ok: "bg-ok text-ok-fg hover:opacity-90",
+  ok: "bg-ok text-white hover:opacity-90",
 };
 
 export function Button({
@@ -20,7 +20,7 @@ export function Button({
     <button
       {...props}
       disabled={props.disabled || busy}
-      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
     >
       {busy && <Spinner />}
       {children}
@@ -33,16 +33,16 @@ export const Spinner = () => (
 );
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-border bg-card p-4 ${className}`}>{children}</div>;
+  return <div className={`panel p-4 ${className}`}>{children}</div>;
 }
 
 const STATUS_TEXT = { idle: "Chưa tạo", queued: "Đang chờ", running: "Đang tạo", done: "Xong", failed: "Lỗi" } as const;
 const STATUS_CLASS = {
-  idle: "bg-white/5 text-muted",
-  queued: "bg-amber-400/15 text-amber-300",
-  running: "bg-sky-400/15 text-sky-300",
-  done: "bg-emerald-400/15 text-emerald-300",
-  failed: "bg-red-400/15 text-red-300",
+  idle: "bg-card-2 text-muted",
+  queued: "bg-warn-soft text-warn",
+  running: "bg-accent/10 text-accent",
+  done: "bg-ok-soft text-ok",
+  failed: "bg-danger-soft text-danger",
 } as const;
 
 export function StatusBadge({ status }: { status: keyof typeof STATUS_TEXT }) {
@@ -55,7 +55,7 @@ export function StatusBadge({ status }: { status: keyof typeof STATUS_TEXT }) {
 }
 
 export const ErrorText = ({ children }: { children?: ReactNode }) =>
-  children ? <p className="text-sm text-red-400">{children}</p> : null;
+  children ? <p className="text-sm text-danger">{children}</p> : null;
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
@@ -67,9 +67,9 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
-export const inputClass = "rounded-lg border border-border bg-card-2 px-3 py-2 text-sm outline-none focus:border-accent";
+export const inputClass = "rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-accent";
 
-/** Two-or-more option toggle (Lộ mặt | POV, Tắt | Bật …); the chosen one is yellow. */
+/** Two-or-more option toggle (Lộ mặt | POV, Tắt | Bật …); the chosen one is navy. */
 export function Segmented<T extends string | number | boolean>({
   value,
   options,
@@ -118,7 +118,7 @@ export function SelectField<T extends string>({
 }) {
   return (
     <label id={id} className="flex flex-col gap-1 rounded-lg bg-card-2 px-3 py-2">
-      <span className="text-[10px] font-bold uppercase tracking-wider text-accent/80">{label}</span>
+      <span className="text-xs text-muted">{label}</span>
       <select value={value} onChange={(e) => onChange(e.target.value as T)} className="bg-transparent text-sm font-medium outline-none">
         {options.map(([v, l]) => (
           <option key={v} value={v} disabled={disabled?.(v)} className="bg-card">

@@ -1,7 +1,8 @@
 "use client";
 import { Component, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Html, useAnimations, useGLTF } from "@react-three/drei";
+import { useAnimations, useGLTF } from "@react-three/drei";
+import { SceneLabel } from "@/components/office/SceneLabel";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { CHARACTER_URL, CLIPS } from "@/components/office/assets";
@@ -179,9 +180,9 @@ function FallbackAgent(props: AgentProps) {
 
 function Bubble({ working, label, errors }: { working: boolean; label: string | null; errors: number }) {
   return (
-    <Html position={[0, HEIGHT + 0.35, 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: "none" }}>
+    <SceneLabel position={[0, HEIGHT + 0.35, 0]} zIndex={20} style={{ pointerEvents: "none" }}>
       {errors > 0 && (
-        <div className="mx-auto mb-1 w-fit whitespace-nowrap rounded-full bg-red-500 px-2 py-0.5 text-[11px] font-bold text-white shadow">! {errors} lỗi</div>
+        <div className="mx-auto mb-1 w-fit whitespace-nowrap rounded-full bg-danger px-2 py-0.5 text-[11px] font-bold text-white shadow">! {errors} lỗi</div>
       )}
       <div
         className={`max-w-56 truncate whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold shadow ${
@@ -190,7 +191,7 @@ function Bubble({ working, label, errors }: { working: boolean; label: string | 
       >
         {label ?? (working ? "Đang làm" : "Đang chơi")}
       </div>
-    </Html>
+    </SceneLabel>
   );
 }
 

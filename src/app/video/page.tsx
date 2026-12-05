@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth/require-user";
-import { signedUrl } from "@/lib/storage";
+import { signedUrl, videoFileName } from "@/lib/storage";
 import { daysLeftLabel } from "@/worker/handlers/cleanup";
 import { AppShell } from "@/components/AppShell";
 import { CopyButton } from "@/components/CopyButton";
-
-const fileName = (title: string) => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video"}.mp4`;
 
 export default async function MyVideosPage() {
   const user = await requireUser();
@@ -21,21 +19,21 @@ export default async function MyVideosPage() {
     renders.map(async (r) => ({
       ...r,
       videoUrl: await signedUrl(r.outputKey!),
-      downloadUrl: await signedUrl(r.outputKey!, 3600, fileName(r.project.title)),
+      downloadUrl: await signedUrl(r.outputKey!, 3600, videoFileName(r.project.title)),
       captionText: [r.caption, r.hashtags.join(" ")].filter(Boolean).join("\n\n"),
     })),
   );
 
   return (
     <AppShell>
-      <h1 className="mb-2 text-2xl font-bold">Video của tôi</h1>
+      <h1 className="text-[22px] font-bold">Video của tôi</h1>
       <p className="mb-6 text-sm text-muted">Video và ảnh được lưu 30 ngày kể từ lần chỉnh sửa cuối, sau đó tự xóa. Hãy tải về để giữ lâu dài.</p>
       {items.length === 0 ? (
         <p className="text-muted">Chưa có video nào ghép xong.</p>
       ) : (
-        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {items.map((r) => (
-            <li key={r.id} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
+            <li key={r.id} className="flex flex-col gap-3 panel p-3">
               <video src={r.videoUrl} preload="metadata" controls playsInline className="aspect-[9/16] w-full rounded-lg bg-black object-contain" />
               <div className="text-sm">
                 <Link href={`/du-an/${r.project.id}`} className="font-medium hover:underline">{r.project.title}</Link>

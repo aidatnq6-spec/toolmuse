@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { buildOfficeSnapshot, projectFaults, type FaultInput } from "@/lib/admin/office";
+import { buildOfficeSnapshot, projectFaults, userAttention, type FaultInput } from "@/lib/admin/office";
 import { db } from "@/lib/db";
 import { resetDb } from "../helpers/db";
 import { seedProject, seedScenes } from "../helpers/fixtures";
@@ -48,6 +48,14 @@ describe("projectFaults", () => {
 
 describe("attention list", () => {
   beforeEach(resetDb);
+
+  it("can be limited to one person's projects", async () => {
+    const a = await seedProject({ withAssets: false, withKey: false });
+    const b = await seedProject({ withAssets: false, withKey: false });
+    for (const p of [a, b]) await seedScenes(p.project.id, 1, { imageStatus: "failed", videoStatus: "idle" });
+    expect((await buildOfficeSnapshot(a.user.id)).attention).toHaveLength(2);
+    expect((await userAttention(a.user.id)).map((i) => i.projectId)).toEqual([a.project.id]);
+  });
 
   it("lists errors before reviews, one row per project, and marks whose project it is", async () => {
     const a = await seedProject({ withAssets: false, withKey: false });

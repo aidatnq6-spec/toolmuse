@@ -5,6 +5,9 @@ import { buildVideoPrompt } from "@/lib/project/prompts";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { validConfig } from "../helpers/fixtures";
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the request body is checked field by field below
+type Loose = Record<string, any>;
+
 const config = ProjectConfigSchema.parse(validConfig);
 const scene = { description: "Cô gái cầm con dê", camera: "trung cảnh", action: "giơ sản phẩm", dialogue: "Mấy bạn ơi xem nè" };
 const image = Buffer.from([1, 2, 3]);
@@ -40,7 +43,7 @@ describe("generateSceneVideo (Gemini Omni, Interactions API)", () => {
     const { ai, create } = fakeAi({ id: "v1", status: "completed", output_video: { data: mp4.toString("base64"), mime_type: "video/mp4" } });
     const out = await generateSceneVideo(ai, "key", image, scene, config, fast);
     expect(out.equals(mp4)).toBe(true);
-    const [params, options] = create.mock.calls[0] as unknown as [Record<string, any>, Record<string, any>];
+    const [params, options] = create.mock.calls[0] as unknown as [Loose, Loose];
     expect(params.model).toBe("test-video");
     expect(params.input[0]).toEqual({ type: "image", data: image.toString("base64"), mime_type: "image/png" });
     expect(params.input[1].type).toBe("text");
@@ -95,6 +98,6 @@ describe("generateSceneVideo v2", () => {
   it("requests 16:9 for landscape projects", async () => {
     const { ai, create } = fakeAi({ id: "v1", status: "completed", output_video: { data: mp4.toString("base64") } });
     await generateSceneVideo(ai, "key", image, scene, { ...config, aspectRatio: "16:9" }, fast);
-    expect((create.mock.calls[0] as unknown as [Record<string, any>])[0].response_format.aspect_ratio).toBe("16:9");
+    expect((create.mock.calls[0] as unknown as [Loose])[0].response_format.aspect_ratio).toBe("16:9");
   });
 });

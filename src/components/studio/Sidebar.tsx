@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { HOOKS, MOODS, ProjectConfigSchema, REGIONS, VISUAL_STYLES, VOICE_PRESETS, getTemplates, type ProjectConfig } from "@/lib/project/options";
 import type { StepState } from "@/lib/project/step-state";
+import { Icon } from "@/components/icons";
 import { ErrorText, Segmented, SelectField, api, inputClass, jsonInit } from "@/components/ui";
 import { ImageSlots } from "@/components/studio/ImageSlots";
 import { StepButtons } from "@/components/studio/StepButtons";
@@ -33,7 +34,7 @@ const DEFAULTS: Cfg = {
 
 type Preset = { id: string; name: string; config: Partial<Cfg> };
 
-/** Left column: inputs, every option of the video, the preset picker and the four step buttons. */
+/** The step bar across the top, and the left column: inputs, every option of the video and the preset picker. */
 export function Sidebar({
   data,
   refresh,
@@ -122,13 +123,25 @@ export function Sidebar({
     }
   }
 
-  const ring = (field: string) => (invalidField === field ? "rounded-lg ring-2 ring-red-500" : "");
+  const ring = (field: string) => (invalidField === field ? "rounded-lg ring-2 ring-danger" : "");
   const voices = VOICE_PRESETS.filter((v) => v.region === cfg.region);
   const total = cfg.sceneCount * sceneSeconds;
 
   return (
-    <aside className="flex w-full shrink-0 flex-col border-b border-border bg-card lg:w-[340px] lg:border-b-0 lg:border-r">
-      <div className="flex-1 space-y-5 p-4 lg:overflow-y-auto">
+    <>
+      <section
+        aria-label="Các bước"
+        className="panel z-20 space-y-2 p-3 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40 max-lg:rounded-none max-lg:border-t max-lg:border-border lg:sticky lg:top-15 lg:w-full"
+      >
+        <StepButtons st={st} busy={busy} onStep={step} />
+        <ErrorText>{error}</ErrorText>
+      </section>
+
+      <aside className="panel w-full space-y-5 p-5 lg:w-80 lg:shrink-0">
+        <h2 className="flex items-center gap-2 text-base font-bold">
+          <Icon name="tune" className="size-[18px]" />
+          Thiết lập video
+        </h2>
         <ImageSlots data={data} refresh={refresh} />
 
         <div className="flex gap-2">
@@ -194,7 +207,7 @@ export function Sidebar({
             <>
               <SelectField label="Vùng miền" value={cfg.region} options={Object.entries(REGIONS) as [Cfg["region"], string][]} onChange={setRegion} />
               <SelectField label="Giọng" value={cfg.voicePreset} options={voices.map((v) => [v.id, v.label] as const)} onChange={setVoicePreset} />
-              <p className="pt-1 text-[11px] font-bold uppercase tracking-wider text-muted">Nâng cao · nhanh · tự chọn · nguyên văn</p>
+              <p className="pt-1 text-xs font-bold text-muted">Nâng cao · nhanh · tự chọn · nguyên văn</p>
               <p className="text-xs text-muted">Tốc độ nói</p>
               <Segmented size="sm" value={cfg.speechRate} options={[[0.8, "Chậm rãi"], [1, "Vừa"], [1.2, "Nhanh"], [1.4, "Rất nhanh"]]} onChange={(v) => set("speechRate", v)} />
               <SelectField
@@ -223,7 +236,7 @@ export function Sidebar({
           <h3 className="section-title">Kỹ thuật</h3>
           <div className="grid grid-cols-2 gap-2">
             <label id="f-sceneCount" className={`flex flex-col gap-1 rounded-lg bg-card-2 px-3 py-2 ${ring("sceneCount")}`}>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-accent/80">Số cảnh</span>
+              <span className="text-xs text-muted">Số cảnh</span>
               <input type="number" min={1} max={12} value={cfg.sceneCount} onChange={(e) => set("sceneCount", Math.max(1, Math.min(12, Number(e.target.value) || 1)))} className="bg-transparent text-sm font-medium outline-none" />
             </label>
             <SelectField label="Tỷ lệ" value={cfg.aspectRatio} options={[["9:16", "9:16"], ["16:9", "16:9"]]} onChange={(v) => set("aspectRatio", v)} />
@@ -253,12 +266,7 @@ export function Sidebar({
             Mỗi cảnh ~{sceneSeconds} giây. Tổng khoảng <span className="font-semibold text-accent">{total} giây</span>.
           </p>
         </section>
-      </div>
-
-      <div className="space-y-2 border-t border-border bg-card p-3 max-lg:fixed max-lg:inset-x-0 max-lg:bottom-0 max-lg:z-40">
-        <ErrorText>{error}</ErrorText>
-        <StepButtons st={st} busy={busy} onStep={step} />
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 }

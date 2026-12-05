@@ -52,6 +52,9 @@ export async function signedUrl(key: string, seconds = 3600, downloadName?: stri
   return getSignedUrl(s3(), cmd, { expiresIn: seconds + SIGN_WINDOW_SEC, signingDate });
 }
 
+/** Download name for a finished video. */
+export const videoFileName = (title: string) => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video"}.mp4`;
+
 export async function deleteObject(key: string): Promise<void> {
   await s3().send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
 }

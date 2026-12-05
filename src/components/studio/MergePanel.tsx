@@ -20,7 +20,7 @@ type Settings = {
 
 const OFF_ON = [[false, "Tắt"], [true, "Bật"]] as const;
 
-/** "4. GHÉP PHIM": options, the yellow merge button with progress, preview, download and caption. */
+/** "4. GHÉP PHIM": options, the merge button with progress, preview, download and caption. */
 export function MergePanel({ data, refresh }: StudioProps) {
   const id = data.project.id;
   const music = data.assets.find((a) => a.kind === "music");
@@ -92,13 +92,13 @@ export function MergePanel({ data, refresh }: StudioProps) {
 
   const captionText = latest ? [latest.caption, latest.hashtags.join(" ")].filter(Boolean).join("\n\n") : "";
   const row = "grid grid-cols-[1fr_minmax(0,1.4fr)] items-center gap-3";
-  const lbl = "text-xs font-semibold uppercase tracking-wide text-muted";
+  const lbl = "text-[13px] text-muted";
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="grid gap-4 rounded-xl border border-border bg-card p-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(240px,1fr)]">
+      <section className="grid gap-4 panel p-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(240px,1fr)]">
         <div className="flex flex-col gap-3">
-          <h3 className="section-title">4. Ghép phim</h3>
+          <h3 className="section-title">Ghép phim</h3>
           <p className="text-xs text-muted">
             Đủ {data.scenes.filter((x) => x.videoStatus === "done").length}/{data.scenes.length} cảnh.
             {seconds ? ` Video thành phẩm dài khoảng ${seconds} giây${s.ctaEnd && hasProductPhoto ? " (+2,5 giây cảnh kết)" : ""}.` : ""}
@@ -133,7 +133,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
               checked={s.ctaEnd && hasProductPhoto}
               disabled={!hasProductPhoto}
               onChange={(e) => set("ctaEnd", e.target.checked)}
-              className="accent-yellow-400"
+              className="accent-accent"
             />
             Cảnh kết kêu gọi mua (+2,5 giây)
             {!hasProductPhoto && <span className="text-xs text-muted">· Cần ảnh sản phẩm</span>}
@@ -141,7 +141,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
           {s.ctaEnd && hasProductPhoto && <input className={inputClass} value={s.ctaText} maxLength={60} onChange={(e) => set("ctaText", e.target.value)} />}
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={s.useLogo && !!logo} disabled={!logo} onChange={(e) => set("useLogo", e.target.checked)} className="accent-yellow-400" />
+              <input type="checkbox" checked={s.useLogo && !!logo} disabled={!logo} onChange={(e) => set("useLogo", e.target.checked)} className="accent-accent" />
               Logo shop ở góc video
             </label>
             <label className="cursor-pointer rounded-lg border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent">
@@ -150,7 +150,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
             </label>
             {logo && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={logo.url} alt="Logo" className="h-7 rounded bg-white/10 p-0.5" />
+              <img src={logo.url} alt="Logo" className="h-7 rounded bg-accent p-0.5" />
             )}
           </div>
           <div className={row}>
@@ -166,12 +166,12 @@ export function MergePanel({ data, refresh }: StudioProps) {
               </label>
               {music && (
                 <label className="flex items-center gap-2 text-xs">
-                  <input type="checkbox" checked={s.useMusic} onChange={(e) => set("useMusic", e.target.checked)} className="accent-yellow-400" />
+                  <input type="checkbox" checked={s.useMusic} onChange={(e) => set("useMusic", e.target.checked)} className="accent-accent" />
                   Dùng · âm lượng {Math.round(s.musicVolume * 100)}%
                 </label>
               )}
             </div>
-            {music && s.useMusic && <input type="range" min={0} max={1} step={0.05} value={s.musicVolume} onChange={(e) => set("musicVolume", Number(e.target.value))} className="accent-yellow-400" />}
+            {music && s.useMusic && <input type="range" min={0} max={1} step={0.05} value={s.musicVolume} onChange={(e) => set("musicVolume", Number(e.target.value))} className="accent-accent" />}
           </div>
           <ErrorText>{error ?? (latest?.status === "failed" ? latest.error : undefined)}</ErrorText>
           {working ? (
@@ -179,10 +179,10 @@ export function MergePanel({ data, refresh }: StudioProps) {
               <div className="h-3 overflow-hidden rounded-full bg-card-2">
                 <div className="h-full bg-accent transition-all" style={{ width: `${latest.progress}%` }} />
               </div>
-              <p className="text-xs font-semibold uppercase text-accent">{latest.progressText ?? "Đang chờ…"}</p>
+              <p className="text-xs font-semibold text-accent">{latest.progressText ?? "Đang chờ…"}</p>
             </div>
           ) : (
-            <Button className="w-full py-3 font-bold uppercase" busy={busy === "merge"} disabled={!allVideos} onClick={merge}>
+            <Button className="w-full py-3 font-bold" busy={busy === "merge"} disabled={!allVideos} onClick={merge}>
               {latest?.status === "done" ? "Ghép lại" : "Ghép thành video hoàn chỉnh"}
             </Button>
           )}
@@ -194,7 +194,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
             <>
               <video src={latest.videoUrl} controls playsInline className="max-h-[60vh] w-full rounded-xl bg-black object-contain" />
               {latest.downloadUrl && (
-                <a href={latest.downloadUrl} className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-ok px-4 text-sm font-semibold text-ok-fg">
+                <a href={latest.downloadUrl} className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-ok px-4 text-sm font-semibold text-white">
                   ↓ Tải video
                 </a>
               )}
@@ -209,7 +209,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
         </div>
       </section>
 
-      <section className="rounded-xl border border-border bg-card p-4">
+      <section className="panel p-5">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h3 className="section-title">Caption + Hashtag</h3>
           <button
@@ -247,9 +247,9 @@ export function MergePanel({ data, refresh }: StudioProps) {
 }
 
 const REVIEW = {
-  pending: { label: "Chờ duyệt", cls: "bg-accent/15 text-accent" },
-  approved: { label: "Đã duyệt — sẵn sàng đăng", cls: "bg-ok/20 text-ok" },
-  changes_requested: { label: "Cần sửa", cls: "bg-red-400/15 text-red-300" },
+  pending: { label: "Chờ duyệt", cls: "bg-warn-soft text-warn" },
+  approved: { label: "Đã duyệt — sẵn sàng đăng", cls: "bg-ok-soft text-ok" },
+  changes_requested: { label: "Cần sửa", cls: "bg-danger-soft text-danger" },
 } as const;
 
 /** Sign-off before posting: approve, or send the video back with a note on what to fix. */
@@ -277,7 +277,7 @@ function ReviewBox({ render, refresh }: { render: RenderDTO; refresh: () => Prom
   return (
     <div className="flex w-full flex-col gap-2 rounded-xl border border-border bg-card-2 p-3">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted">Duyệt trước khi đăng</span>
+        <span className="text-[13px] text-muted">Duyệt trước khi đăng</span>
         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${REVIEW[status].cls}`}>{REVIEW[status].label}</span>
       </div>
       {status === "pending" ? (

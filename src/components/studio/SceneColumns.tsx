@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { SceneDTO } from "@/lib/project/status";
+import { Icon } from "@/components/icons";
 import { Button, ErrorText, Spinner, StatusBadge, api, inputClass, jsonInit } from "@/components/ui";
 import type { StudioProps } from "@/components/studio/Studio";
 import { joinFlowPrompts, planBulkUpload } from "@/lib/project/flow";
@@ -16,15 +17,15 @@ export function SceneColumns(props: StudioProps) {
   if (!data.scenes.length) {
     const scripting = data.project.status === "scripting";
     return (
-      <div className="flex min-h-[50dvh] flex-col items-center justify-center gap-3 text-center">
-        <p className="text-2xl font-black tracking-tight text-accent/80">Muse</p>
+      <div className="panel flex min-h-[50dvh] flex-col p-5 items-center justify-center gap-3 text-center">
+        <Icon name="film" className="size-10 text-muted" />
         {scripting ? (
           <p className="flex items-center gap-2 text-sm text-muted">
             <Spinner /> Muse đang viết kịch bản…
           </p>
         ) : (
           <>
-            <p className="text-sm font-bold uppercase tracking-wider text-accent">THÊM ẢNH, NHẬP Ý TƯỞNG RỒI BẤM “1. LẬP KỊCH BẢN”</p>
+            <p className="text-base font-bold">Thêm ảnh, nhập ý tưởng rồi bấm “Lập kịch bản”</p>
             <p className="max-w-md text-xs text-muted">
               Quy trình: 1. Lập kịch bản → 2. Tạo ảnh từng cảnh (khuyên nhân vật, sản phẩm) → 3. Tạo video từ ảnh → 4. Ghép phim
             </p>
@@ -38,11 +39,17 @@ export function SceneColumns(props: StudioProps) {
     <div className="flex flex-col gap-4">
       <GlobalStyle {...props} />
       <FlowBar {...props} />
-      <div className="flex gap-3 overflow-x-auto pb-3">
-        {data.scenes.map((s) => (
-          <SceneCard key={s.id} scene={s} {...props} />
-        ))}
-      </div>
+      <section className="panel p-5">
+        <h2 className="mb-3 flex items-center gap-2 text-base font-bold">
+          <Icon name="film" className="size-[18px]" />
+          Các cảnh · {data.scenes.length}
+        </h2>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-3.5">
+          {data.scenes.map((s) => (
+            <SceneCard key={s.id} scene={s} {...props} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
@@ -78,26 +85,30 @@ function FlowBar({ data, refresh }: StudioProps) {
     await navigator.clipboard.writeText(text);
     setStatus(`Đã chép prompt ${kind === "image" ? "ảnh" : "video"} của ${data.scenes.length} cảnh.`);
   }
-  const chip = "rounded-md border border-border px-2 py-1 hover:border-accent hover:text-accent";
+  const chip = "inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-card-2 px-3 font-semibold hover:border-accent";
   return (
-    <section className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs">
-      <span className="font-semibold text-accent">Làm ảnh và clip bằng Google Flow (gói AI Pro):</span>
-      <span className="text-muted">chép prompt → dán vào Flow → tải ảnh/clip về → kéo thả tất cả vào đây (xếp theo thứ tự tên file).</span>
+    <section className="panel flex flex-wrap items-center gap-2 p-5 text-xs">
+      <span className="text-sm font-bold">Làm ảnh và clip bằng Google Flow (gói AI Pro)</span>
+      <span className="w-full text-muted">Chép prompt → dán vào Flow → tải ảnh/clip về → kéo thả tất cả vào đây (xếp theo thứ tự tên file).</span>
       <button type="button" className={chip} onClick={() => copyAll("image")}>
-        📋 Chép tất cả prompt ảnh
+        <Icon name="copy" />
+        Chép tất cả prompt ảnh
       </button>
       <button type="button" className={chip} onClick={() => copyAll("video")}>
-        📋 Chép tất cả prompt video
+        <Icon name="copy" />
+        Chép tất cả prompt video
       </button>
       <a href={FLOW_URL} target="_blank" rel="noreferrer" className={chip}>
-        Mở Google Flow ↗
+        Mở Google Flow
       </a>
-      <label className="cursor-pointer rounded-md bg-ok px-2.5 py-1 font-semibold text-ok-fg">
-        ↑ Tải nhiều ảnh từ Flow
+      <label className={chip}>
+        <Icon name="up" />
+        Tải nhiều ảnh từ Flow
         <input type="file" multiple accept="image/*" className="hidden" onChange={(e) => e.target.files?.length && uploadAll([...e.target.files], "image")} />
       </label>
-      <label className="cursor-pointer rounded-md bg-ok px-2.5 py-1 font-semibold text-ok-fg">
-        ↑ Tải nhiều clip từ Flow
+      <label className={chip}>
+        <Icon name="up" />
+        Tải nhiều clip từ Flow
         <input type="file" multiple accept="video/mp4,video/quicktime" className="hidden" onChange={(e) => e.target.files?.length && uploadAll([...e.target.files], "video")} />
       </label>
       {status && <span className="w-full text-muted">{status}</span>}
@@ -110,7 +121,7 @@ function GlobalStyle({ data }: StudioProps) {
   const [saved, setSaved] = useState(false);
   useEffect(() => setText(data.project.globalStyle), [data.project.globalStyle]);
   return (
-    <section className="rounded-xl border border-border bg-card p-3">
+    <section className="panel p-5">
       <div className="mb-2 flex items-center justify-between">
         <h3 className="section-title">Phong cách chung của video</h3>
         <span className="text-[11px] text-muted">{saved ? "Đã lưu" : "Gửi kèm mọi lần tạo ảnh và video"}</span>
@@ -183,7 +194,7 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
     const status = kind === "image" ? scene.imageStatus : scene.videoStatus;
     return (
       <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between text-[10px] font-bold uppercase text-muted">
+        <div className="flex items-center justify-between text-xs text-muted">
           <span>{kind === "image" ? "Ảnh" : "Video"}</span>
           <StatusBadge status={status} />
         </div>
@@ -191,14 +202,14 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
           type="button"
           disabled={!url}
           onClick={() => url && openLightbox({ title: label, src: url, kind })}
-          className={`${portrait ? "aspect-[9/16]" : "aspect-video"} flex items-center justify-center overflow-hidden rounded-lg border border-border bg-card-2`}
+          className={`${portrait ? "h-48" : "aspect-video"} flex items-center justify-center overflow-hidden rounded-lg bg-card-2`}
         >
           {url && kind === "image" && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={url} alt={label} className="size-full object-cover" />
+            <img src={url} alt={label} className="size-full object-contain" />
           )}
-          {url && kind === "video" && <video src={url} muted playsInline preload="metadata" poster={scene.imageUrl} className="size-full object-cover" />}
-          {!url && (busy(status) ? <Spinner /> : <span className="text-2xl text-muted/40">{kind === "image" ? "🖼" : "🎬"}</span>)}
+          {url && kind === "video" && <video src={url} muted playsInline preload="metadata" poster={scene.imageUrl} className="size-full object-contain" />}
+          {!url && (busy(status) ? <Spinner /> : <Icon name={kind === "image" ? "image" : "play"} className="size-6 text-muted" />)}
         </button>
       </div>
     );
@@ -207,7 +218,7 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
   const iconBtn = "flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border text-sm text-muted hover:border-accent hover:text-accent";
 
   return (
-    <article className="flex w-[260px] shrink-0 flex-col gap-2 rounded-xl border border-border bg-card p-3">
+    <article className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-border p-3.5">
       <div className="flex items-center gap-2">
         <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-fg">{scene.index + 1}</span>
         <input className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none" value={title} placeholder="Tiêu đề cảnh" onChange={(e) => setTitle(e.target.value)} onBlur={saveText} />
@@ -219,6 +230,7 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
       <textarea className={`${inputClass} text-xs`} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} onBlur={saveText} aria-label="Mô tả cảnh" />
       <textarea className={`${inputClass} text-xs`} rows={3} value={dialogue} placeholder="Lời thoại" onChange={(e) => setDialogue(e.target.value)} onBlur={saveText} aria-label="Lời thoại" />
       {data.speechBudget !== null && dialogue.trim() && <SyllableMeter text={dialogue} budget={data.speechBudget} />}
+      <div className="grid grid-cols-2 gap-2 empty:hidden">
       {scene.flowImagePrompt && (
         <button
           type="button"
@@ -227,10 +239,10 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
             setCopiedImage(true);
             setTimeout(() => setCopiedImage(false), 1500);
           }}
-          className="rounded-lg border border-dashed border-accent/50 px-2 py-1.5 text-xs font-semibold text-accent hover:bg-accent/10"
+          className="min-h-9 rounded-lg border border-border bg-card-2 px-2 text-xs font-semibold hover:border-accent"
           title="Chép câu lệnh tạo ảnh để dán vào Google Flow"
         >
-          {copiedImage ? "✓ Đã chép prompt ảnh" : "📋 Prompt ảnh Flow"}
+          {copiedImage ? "Đã chép" : "Prompt ảnh Flow"}
         </button>
       )}
       {scene.flowPrompt && (
@@ -241,22 +253,23 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }}
-          className="rounded-lg border border-dashed border-accent/50 px-2 py-1.5 text-xs font-semibold text-accent hover:bg-accent/10"
+          className="min-h-9 rounded-lg border border-border bg-card-2 px-2 text-xs font-semibold hover:border-accent"
           title="Chép câu lệnh để dán vào Google Flow"
         >
-          {copied ? "✓ Đã chép prompt" : "📋 Prompt Flow"}
+          {copied ? "Đã chép" : "Prompt video Flow"}
         </button>
       )}
+      </div>
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
         {/* Without a product the flag changes no prompt, but toggling it would still reset the scene's media. */}
         {data.project.hasProduct && (
           <label className="flex items-center gap-1.5">
-            <input type="checkbox" checked={scene.hasProduct} onChange={(e) => patch({ hasProduct: e.target.checked })} className="accent-yellow-400" />
+            <input type="checkbox" checked={scene.hasProduct} onChange={(e) => patch({ hasProduct: e.target.checked })} className="accent-accent" />
             Có sản phẩm
           </label>
         )}
         <label className="flex items-center gap-1.5">
-          <input type="checkbox" checked={scene.muteOnMerge} onChange={(e) => patch({ muteOnMerge: e.target.checked })} className="accent-yellow-400" />
+          <input type="checkbox" checked={scene.muteOnMerge} onChange={(e) => patch({ muteOnMerge: e.target.checked })} className="accent-accent" />
           Tắt tiếng khi ghép
         </label>
       </div>
@@ -268,7 +281,7 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
           disabled={busy(scene.imageStatus)}
           onClick={() => run("img", () => api(`/api/scenes/${scene.id}/image`, { method: "POST" }))}
         >
-          🖼 {scene.imageStatus === "idle" ? "Tạo ảnh" : "Tạo lại ảnh"}
+          {scene.imageStatus === "idle" ? "Tạo ảnh" : "Tạo lại ảnh"}
         </Button>
         <label className={iconBtn} title="Tải ảnh của bạn lên cảnh này">
           {pending === "up-image" ? <Spinner /> : "↑"}
@@ -282,13 +295,13 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
       </div>
       <div className="flex items-center gap-1.5">
         <Button
-          variant="ok"
+          variant={scene.videoStatus === "done" ? "secondary" : "primary"}
           className="flex-1 !px-2"
           busy={pending === "vid"}
           disabled={scene.imageStatus !== "done" || busy(scene.videoStatus)}
           onClick={() => run("vid", () => api(`/api/scenes/${scene.id}/video`, { method: "POST" }))}
         >
-          🎬 {scene.videoStatus === "idle" ? "Tạo video" : "Tạo lại video"}
+          {scene.videoStatus === "idle" ? "Tạo video" : "Tạo lại video"}
         </Button>
         <label className={iconBtn} title="Tải video của bạn lên cảnh này">
           {pending === "up-video" ? <Spinner /> : "↑"}
@@ -310,7 +323,7 @@ function SyllableMeter({ text, budget }: { text: string; budget: number }) {
   const n = countSyllables(text);
   const over = n > budget;
   return (
-    <p className={`-mt-1 text-[11px] ${over ? "font-semibold text-red-400" : "text-muted"}`} title="Lời dài quá thời lượng cảnh sẽ bị nuốt chữ ở cuối">
+    <p className={`-mt-1 text-[11px] ${over ? "font-semibold text-danger" : "text-muted"}`} title="Lời dài quá thời lượng cảnh sẽ bị nuốt chữ ở cuối">
       {n}/{budget} âm tiết{over ? ` · dài quá, dễ bị nuốt chữ — bớt ${n - budget} chữ` : ""}
     </p>
   );

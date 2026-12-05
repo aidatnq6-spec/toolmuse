@@ -95,11 +95,14 @@ const JOB_ROOM: Record<JobType, RoomId> = { script: "script", scene_image: "imag
 const WINDOW_DAYS = 30;
 const MAX_PROJECTS = 50;
 
-/** One read-only picture of the whole system for the admin 3D office. No prompts, dialogue, keys or URLs. */
-export async function buildOfficeSnapshot(viewerId: string | null, now = new Date()): Promise<OfficeSnapshot> {
+/** The user's own projects that failed or wait for sign-off. */
+export const userAttention = async (userId: string) => (await buildOfficeSnapshot(userId, undefined, userId)).attention;
+
+/** One read-only picture of the whole system (or of one owner's projects) for the admin 3D office. No prompts, dialogue, keys or URLs. */
+export async function buildOfficeSnapshot(viewerId: string | null, now = new Date(), ownerId?: string): Promise<OfficeSnapshot> {
   const [jobs, projects] = await Promise.all([
     db.job.findMany({
-      where: { status: { in: ["running", "queued"] } },
+      where: { userId: ownerId, status: { in: ["running", "queued"] } },
       orderBy: [{ startedAt: "asc" }, { createdAt: "asc" }],
       select: {
         id: true, type: true, status: true, startedAt: true, createdAt: true,
@@ -107,7 +110,7 @@ export async function buildOfficeSnapshot(viewerId: string | null, now = new Dat
       },
     }),
     db.project.findMany({
-      where: { updatedAt: { gte: new Date(now.getTime() - WINDOW_DAYS * 86_400_000) } },
+      where: { userId: ownerId, updatedAt: { gte: new Date(now.getTime() - WINDOW_DAYS * 86_400_000) } },
       orderBy: { updatedAt: "desc" },
       select: {
         id: true, title: true, status: true, updatedAt: true, userId: true,
