@@ -9,6 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "worker": "tsx src/worker/index.ts",
+    "runner": "tsx src/runner/index.ts",
     "postinstall": "prisma generate",
     "dev:s3": "tsx scripts/dev-s3.ts"
   },
