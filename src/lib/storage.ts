@@ -1,6 +1,9 @@
+import { PassThrough, type Readable } from "node:stream";
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -54,6 +57,44 @@ export async function signedUrl(key: string, seconds = 3600, downloadName?: stri
 
 /** Download name for a finished video. */
 export const videoFileName = (title: string) => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video"}.mp4`;
+
+/** Presigned PUT URL: the browser or Claude uploads straight to storage, never through Muse. */
+export async function signedPutUrl(key: string, contentType: string, seconds = 3600): Promise<string> {
+  return getSignedUrl(s3(), new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, ContentType: contentType }), { expiresIn: seconds });
+}
+
+/** Size and type of an object, or null when it does not exist. */
+export async function headObject(key: string): Promise<{ size: number; contentType?: string } | null> {
+  try {
+    const res = await s3().send(new HeadObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
+    return { size: Number(res.ContentLength ?? 0), contentType: res.ContentType };
+  } catch (e) {
+    const status = (e as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
+    if (status === 404 || (e as Error).name === "NotFound" || (e as Error).name === "NoSuchKey") return null;
+    throw e;
+  }
+}
+
+/** Bytes start..end (inclusive) of an object. */
+export async function readRange(key: string, start: number, end: number): Promise<Buffer> {
+  const res = await s3().send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Range: `bytes=${start}-${end}` }));
+  return Buffer.from(await res.Body!.transformToByteArray());
+}
+
+/** The object (or bytes from `start`, `length` of them) as a stream, without holding it in memory. */
+export function objectStream(key: string, start = 0, length?: number): Readable {
+  const out = new PassThrough();
+  const range = `bytes=${start}-${length === undefined ? "" : start + length - 1}`;
+  s3()
+    .send(new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Range: range }))
+    .then((res) => (res.Body as Readable).on("error", (e) => out.destroy(e)).pipe(out))
+    .catch((e) => out.destroy(e));
+  return out;
+}
+
+export async function copyObject(from: string, to: string): Promise<void> {
+  await s3().send(new CopyObjectCommand({ Bucket: env.S3_BUCKET, CopySource: `${env.S3_BUCKET}/${from.split("/").map(encodeURIComponent).join("/")}`, Key: to }));
+}
 
 export async function deleteObject(key: string): Promise<void> {
   await s3().send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
