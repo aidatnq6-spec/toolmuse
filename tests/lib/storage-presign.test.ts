@@ -14,6 +14,14 @@ describe("presigned uploads", () => {
     expect(await headObject("lib/incoming/u1/a.zip")).toMatchObject({ size: 9 });
   });
 
+  it("signs the exact size, so storage refuses a PUT of any other size", async () => {
+    // s3rver does not check signatures against the body; S3/R2 do, so assert the size is part of the signature.
+    const url = new URL(await signedPutUrl("lib/incoming/u1/c.zip", "application/zip", 3600, 9));
+    expect(url.searchParams.get("X-Amz-SignedHeaders")?.split(";")).toContain("content-length");
+    const unsized = new URL(await signedPutUrl("lib/incoming/u1/d.zip", "application/zip"));
+    expect(unsized.searchParams.get("X-Amz-SignedHeaders")?.split(";")).not.toContain("content-length");
+  });
+
   it("signs no checksum of an empty body (real S3/R2 would refuse the real file)", async () => {
     const url = new URL(await signedPutUrl("lib/incoming/u1/b.zip", "application/zip"));
     expect([...url.searchParams.keys()].filter((k) => /checksum/i.test(k))).toEqual([]);

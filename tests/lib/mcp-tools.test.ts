@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { db } from "@/lib/db";
+import { headObject } from "@/lib/storage";
 import { getBuildView } from "@/lib/build/status";
 import { userAttention } from "@/lib/admin/office";
 import { confirmVideo, listTemplates, reportError, reportProgress, startBuild, videoUploadUrl } from "@/lib/mcp/tools";
@@ -75,6 +76,17 @@ describe("MCP tools", () => {
     expect(view?.build).toMatchObject({ status: "done", step: "Cắt lời" });
     expect(view?.render?.review.status).toBe("pending");
     expect((await userAttention(a.id)).map((i) => [i.projectId, i.kind])).toEqual([[build.projectId, "review"]]);
+  });
+
+  it("drop the earlier upload when Claude asks for a new link", async () => {
+    const { a } = await world();
+    const s = data<Started>(await startBuild(a, { mau: "rieng-a", kich_ban: "x" }, BASE));
+    const first = data<{ link_gui: string }>(await videoUploadUrl(a, { viec: s.viec, kich_thuoc: 3 }));
+    await fetch(first.link_gui, { method: "PUT", headers: { "content-type": "video/mp4" }, body: new TextEncoder().encode("mp4") });
+    const firstKey = (await db.build.findUniqueOrThrow({ where: { id: s.viec } })).pendingVideoKey!;
+    expect(await headObject(firstKey)).not.toBeNull();
+    data(await videoUploadUrl(a, { viec: s.viec, kich_thuoc: 3 }));
+    expect(await headObject(firstKey)).toBeNull();
   });
 
   it("tell Claude to stop after the user stopped the build, and refuse further work", async () => {

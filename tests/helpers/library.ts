@@ -7,7 +7,7 @@ export const json = (cookie: string, method: string, body?: unknown) =>
 
 /** Start an upload, PUT the zip to the signed URL, confirm. Returns the confirm response. */
 export async function uploadZip(cookie: string, scope: "shared" | "mine", zip: Buffer): Promise<Response> {
-  const start = await startUpload(json(cookie, "POST", { scope }));
+  const start = await startUpload(json(cookie, "POST", { scope, size: zip.length }));
   if (!start.ok) return start;
   const { key, uploadUrl } = (await start.json()) as { key: string; uploadUrl: string };
   const put = await fetch(uploadUrl, { method: "PUT", headers: { "content-type": "application/zip" }, body: new Uint8Array(zip) });

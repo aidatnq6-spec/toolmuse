@@ -2,7 +2,7 @@ import "dotenv/config";
 import { getBoss, JOB_TYPES, queueName, send, stopQueue, type QueueMessage } from "@/lib/jobs/queue";
 import { runJob } from "@/worker/runner";
 import { failOverdueMcpBuilds, recoverInterruptedJobs } from "@/worker/recovery";
-import { cleanupOldMedia } from "@/worker/handlers/cleanup";
+import { cleanupIncoming, cleanupOldMedia } from "@/worker/handlers/cleanup";
 import "@/worker/registry";
 
 const DEFER_SECONDS = 15;
@@ -32,6 +32,7 @@ async function main() {
   await boss.schedule("muse.cleanup", "0 3 * * *", null, { tz: "Asia/Ho_Chi_Minh" });
   await boss.work("muse.cleanup", async () => {
     await cleanupOldMedia(new Date());
+    await cleanupIncoming(new Date());
   });
 
   let stopping = false;

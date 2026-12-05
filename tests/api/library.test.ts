@@ -58,13 +58,13 @@ describe("shared templates (admin)", () => {
 
   it("is admin-only: others get 404 on shared uploads and lists", async () => {
     const { cookie } = await authedUser("thu@muse.vn");
-    expect((await startUpload(json(cookie, "POST", { scope: "shared" }))).status).toBe(404);
+    expect((await startUpload(json(cookie, "POST", { scope: "shared", size: 10 }))).status).toBe(404);
     expect((await list(cookie, "shared")).status).toBe(404);
   });
 
   it("refuses an unsafe zip and removes it from storage", async () => {
     const { cookie } = await authedUser("boss@muse.vn");
-    const start = await startUpload(json(cookie, "POST", { scope: "shared" }));
+    const start = await startUpload(json(cookie, "POST", { scope: "shared", size: 10 }));
     const { key, uploadUrl } = (await start.json()) as { key: string; uploadUrl: string };
     const zip = await makeUnsafeZip({ "SKILL.md": skillMd(), "qq/x": "x" }, [["qq/x", "../x"]]);
     await fetch(uploadUrl, { method: "PUT", headers: { "content-type": "application/zip" }, body: new Uint8Array(zip) });
@@ -75,9 +75,17 @@ describe("shared templates (admin)", () => {
     expect(await db.template.count()).toBe(0);
   });
 
+  it("needs the zip's size up front and refuses one over 200 MB before signing", async () => {
+    const { cookie } = await authedUser("boss@muse.vn");
+    expect((await startUpload(json(cookie, "POST", { scope: "shared" }))).status).toBe(400);
+    const big = await startUpload(json(cookie, "POST", { scope: "shared", size: 200 * 1024 * 1024 + 1 }));
+    expect(big.status).toBe(400);
+    expect(await big.json()).toEqual({ error: "Zip quá 200 MB" });
+  });
+
   it("says so when the zip never arrived", async () => {
     const { cookie } = await authedUser("boss@muse.vn");
-    const { key } = (await (await startUpload(json(cookie, "POST", { scope: "shared" }))).json()) as { key: string };
+    const { key } = (await (await startUpload(json(cookie, "POST", { scope: "shared", size: 10 }))).json()) as { key: string };
     const res = await confirmUpload(json(cookie, "POST", { scope: "shared", key }));
     expect(await res.json()).toEqual({ error: "Chưa thấy file zip trên kho" });
   });
@@ -113,14 +121,14 @@ describe("my templates", () => {
 
   it("are closed to people not on the list, and nobody confirms another user's upload", async () => {
     const la = await authedUser("la@muse.vn");
-    const res = await startUpload(json(la.cookie, "POST", { scope: "mine" }));
+    const res = await startUpload(json(la.cookie, "POST", { scope: "mine", size: 10 }));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "Tính năng này sắp ra mắt" });
     expect((await list(la.cookie, "mine")).status).toBe(403);
 
     const a = await authedUser("thu@muse.vn");
     const b = await authedUser("khach@muse.vn");
-    const { key } = (await (await startUpload(json(a.cookie, "POST", { scope: "mine" }))).json()) as { key: string };
+    const { key } = (await (await startUpload(json(a.cookie, "POST", { scope: "mine", size: 10 }))).json()) as { key: string };
     await putObject(key, await conceptZip(), "application/zip");
     expect((await confirmUpload(json(b.cookie, "POST", { scope: "mine", key }))).status).toBe(404);
   });

@@ -17,6 +17,9 @@ function putWithProgress(url: string, file: File, onProgress: (pct: number) => v
 }
 
 /** Upload skill zips and manage templates: the shared library (admins) or the user's own. */
+/** Same limit as the server's ZIP_MAX_BYTES (not imported: that module pulls the zip reader into the page). */
+const ZIP_LIMIT = 200 * 1024 * 1024;
+
 export function TemplateLibrary({ scope }: { scope: Scope }) {
   const [rows, setRows] = useState<TemplateRow[]>();
   const [pct, setPct] = useState<number | null>(null);
@@ -36,9 +39,10 @@ export function TemplateLibrary({ scope }: { scope: Scope }) {
     setError(undefined);
     setNote(undefined);
     if (!file.name.toLowerCase().endsWith(".zip")) return setError("Chọn file .zip của skill");
+    if (file.size > ZIP_LIMIT) return setError("Zip quá 200 MB");
     setPct(0);
     try {
-      const { key, uploadUrl } = await api<{ key: string; uploadUrl: string }>("/api/library/uploads", jsonInit("POST", { scope }));
+      const { key, uploadUrl } = await api<{ key: string; uploadUrl: string }>("/api/library/uploads", jsonInit("POST", { scope, size: file.size }));
       await putWithProgress(uploadUrl, file, setPct);
       setPct(100);
       const r = await api<{ version: string; warning?: string }>("/api/library/uploads/confirm", jsonInit("POST", { scope, key }));

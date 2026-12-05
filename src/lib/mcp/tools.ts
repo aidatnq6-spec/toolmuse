@@ -6,7 +6,7 @@ import { releaseProjects } from "@/lib/build/runner-builds";
 import { appendLog, BUILD_OVER } from "@/lib/build/status";
 import { starterForCache } from "@/lib/library/prompt";
 import { listUsableTemplates } from "@/lib/library/templates";
-import { headObject, projectKey, signedPutUrl, signedUrl } from "@/lib/storage";
+import { deleteObject, headObject, projectKey, signedPutUrl, signedUrl } from "@/lib/storage";
 
 /** What a tool answers: data for Claude, or a Vietnamese error it can show the user. */
 export type ToolResult = { ok: true; data: object } | { ok: false; error: string };
@@ -117,7 +117,8 @@ export async function videoUploadUrl(user: User, args: { viec: string; kich_thuo
   if (args.kich_thuoc > VIDEO_MAX_BYTES) return err("Video quá 2 GB");
   const key = projectKey(user.id, b.projectId, `builds/${b.id}/${randomUUID()}.mp4`);
   await db.build.update({ where: { id: b.id }, data: { pendingVideoKey: key, lastReportAt: new Date() } });
-  return ok({ link_gui: await signedPutUrl(key, "video/mp4", LINK_MINUTES * 60), khoa_tam_het_han_phut: LINK_MINUTES });
+  if (b.pendingVideoKey) await deleteObject(b.pendingVideoKey).catch(() => {});
+  return ok({ link_gui: await signedPutUrl(key, "video/mp4", LINK_MINUTES * 60, args.kich_thuoc), khoa_tam_het_han_phut: LINK_MINUTES });
 }
 
 /** The uploaded video becomes the project's render, waiting for review. */

@@ -62,8 +62,9 @@ export async function signedUrl(key: string, seconds = 3600, downloadName?: stri
 export const videoFileName = (title: string) => `${title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video"}.mp4`;
 
 /** Presigned PUT URL: the browser or Claude uploads straight to storage, never through Muse. */
-export async function signedPutUrl(key: string, contentType: string, seconds = 3600): Promise<string> {
-  return getSignedUrl(s3(), new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, ContentType: contentType }), { expiresIn: seconds });
+export async function signedPutUrl(key: string, contentType: string, seconds = 3600, size?: number): Promise<string> {
+  // With `size`, the exact byte count is signed: storage refuses a PUT of any other size.
+  return getSignedUrl(s3(), new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, ContentType: contentType, ContentLength: size }), { expiresIn: seconds });
 }
 
 /** Size and type of an object, or null when it does not exist. */
