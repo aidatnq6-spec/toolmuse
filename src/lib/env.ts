@@ -30,7 +30,7 @@ const schema = z.object({
   MUSE_PUBLIC_URL: z.string().url().optional(),
   /** Bank receiving subscription transfers (code from vietqr.app/banks.json, e.g. MB, VCB). All three or nothing. */
   BANK_CODE: z.string().optional(),
-  BANK_ACCOUNT: z.string().regex(/^[A-Za-z0-9]+$/).optional(),
+  BANK_ACCOUNT: z.string().regex(/^[A-Za-z0-9]*$/).optional(),
   BANK_HOLDER: z.string().optional(),
   /** HMAC secret of the SePay webhook. Never print or log it. */
   SEPAY_WEBHOOK_SECRET: z.string().optional(),
