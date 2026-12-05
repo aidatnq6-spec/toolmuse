@@ -61,6 +61,8 @@ Tests hit a real database: default `postgresql://muse@localhost:5433/muse_test` 
 
 **Rendering.** `src/worker/handlers/render.ts` + `src/lib/media/ffmpeg.ts` / `subtitles.ts` merge clips with ASS subtitles using the bundled Be Vietnam Pro fonts in `assets/fonts`. ffmpeg/ffprobe must be on PATH (or `FFMPEG_PATH` / `FFPROBE_PATH`); the production image installs it.
 
+**Mẫu dựng / Runner.** "Mẫu dựng" projects (`Project.buildTemplateId`, `Build` rows) are not made by the worker: a separate process, `npm run runner` (`src/runner`), runs on the build machine, reports its Claude Code skills as templates, claims builds over HTTP with a per-user token (`/api/runner/*`, `withRunner()`), runs `claude -p` headless with `bypassPermissions` and uploads the MP4 as a `Render` pending review. Builds are not pg-boss jobs. Setup and env: `docs/runner.md`.
+
 **UI.** The main screen is the Studio (`src/app/du-an/[id]/page.tsx` → `src/components/studio/Studio.tsx`), a client component that polls project state; step enable/disable logic is in `src/lib/project/step-state.ts`. Tailwind v4.
 
 `spike/` holds one-off probe scripts used to choose models (run with `npx tsx spike/<file>.ts`); not part of the app.
