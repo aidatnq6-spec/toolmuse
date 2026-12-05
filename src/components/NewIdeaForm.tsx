@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon, type IconName } from "@/components/icons";
 import { Button, ErrorText, api, inputClass, jsonInit } from "@/components/ui";
+import { TemplateBuildForm } from "@/components/build/TemplateBuildForm";
 import { SOURCES, SOURCE_PARAM, sourceFromParam, sourceHref, type Source } from "@/lib/project/sources";
 
-const ICON: Record<Source, IconName> = { idea: "bulb", article: "doc", reference: "video", blank: "plus" };
+const ICON: Record<Source, IconName> = { idea: "bulb", article: "doc", reference: "video", template: "grid", blank: "plus" };
 const isLink = (text: string) => /^https?:\/\/\S+$/i.test(text.trim());
 
 /**
@@ -77,7 +78,7 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
 
   return (
     <div className="flex flex-col gap-4">
-      <div role="group" aria-label="Tạo video từ" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div role="group" aria-label="Tạo video từ" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {SOURCES.map((s) => {
           const on = s.source === source;
           return (
@@ -108,6 +109,8 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
             Tạo dự án trống
           </Button>
         </div>
+      ) : source === "template" ? (
+        <TemplateBuildForm />
       ) : (
       <>
       {source === "article" && (

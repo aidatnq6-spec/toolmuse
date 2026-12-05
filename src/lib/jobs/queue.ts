@@ -26,6 +26,7 @@ export function getBoss(): Promise<PgBoss> {
       await boss.updateQueue(queueName(type), opts).catch(() => {}); // apply new options to queues created earlier
     }
     await boss.createQueue("muse.cleanup", { retryLimit: 0 });
+    await boss.createQueue("muse.billing-poll", { retryLimit: 0 });
     return boss;
   })();
   return bossPromise;

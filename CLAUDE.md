@@ -61,6 +61,12 @@ Tests hit a real database: default `postgresql://muse@localhost:5433/muse_test` 
 
 **Rendering.** `src/worker/handlers/render.ts` + `src/lib/media/ffmpeg.ts` / `subtitles.ts` merge clips with ASS subtitles using the bundled Be Vietnam Pro fonts in `assets/fonts`. ffmpeg/ffprobe must be on PATH (or `FFMPEG_PATH` / `FFPROBE_PATH`); the production image installs it.
 
+**Mẫu dựng / Runner.** "Mẫu dựng" projects (`Project.buildTemplateId`, `Build` rows) are not made by the worker: a separate process, `npm run runner` (`src/runner`), runs on the build machine, reports its Claude Code skills as templates, claims builds over HTTP with a per-user token (`/api/runner/*`, `withRunner()`), runs `claude -p` headless with `bypassPermissions` and uploads the MP4 as a `Render` pending review. Builds are not pg-boss jobs. Setup and env: `docs/runner.md`.
+
+**Template library & MCP gateway.** `Template`/`TemplateVersion` rows hold skill zips uploaded through presigned PUTs (`src/lib/library/`: shared ones by admins at `/quan-tri/mau-dung`, private ones in Cài đặt). `/api/mcp` (`src/lib/mcp/`) is a stateless MCP server authed by a per-user `McpKey` (`mc_…`, only its sha256 stored): the user's own Claude Code lists templates, downloads the zip to `~/muse-mau/<slug>/<version>`, builds locally and uploads the MP4 (`Build.source = "mcp"`, no heartbeat: `lastReportAt`; the worker fails ones past 6 h). Access is admins + a running subscription (`libraryAccess()`). Docs: `docs/mcp.md`.
+
+**Subscriptions.** `src/lib/billing/`: `Plan` → `Order` (code `MUSEXXXXXX`, QR via vietqr.app) → `Payment` from the SePay webhook (`/api/billing/sepay`, HMAC) or a 10-minute worker poll (`muse.billing-poll`), deduped on `(provider, providerTxId)`; a matched payment adds an `Entitlement` period after the current end (`grantDays()` locks the `User` row). Kinds: trial (7 days once, no private uploads), paid, gift; expired users keep viewing/deleting but cannot start builds. Unmatched payments wait in Quản trị › Thuê bao (`/quan-tri/thue-bao`). Setup and fake webhook: `docs/billing.md`.
+
 **UI.** The main screen is the Studio (`src/app/du-an/[id]/page.tsx` → `src/components/studio/Studio.tsx`), a client component that polls project state; step enable/disable logic is in `src/lib/project/step-state.ts`. Tailwind v4.
 
 `spike/` holds one-off probe scripts used to choose models (run with `npx tsx spike/<file>.ts`); not part of the app.

@@ -253,7 +253,7 @@ const REVIEW = {
 } as const;
 
 /** Sign-off before posting: approve, or send the video back with a note on what to fix. */
-function ReviewBox({ render, refresh }: { render: RenderDTO; refresh: () => Promise<void> }) {
+export function ReviewBox({ render, refresh }: { render: RenderDTO; refresh: () => Promise<void> }) {
   const { status, note, reviewedAt } = render.review;
   const [text, setText] = useState(note ?? "");
   const [busy, setBusy] = useState<string | null>(null);

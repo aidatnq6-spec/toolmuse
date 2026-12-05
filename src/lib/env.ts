@@ -26,6 +26,16 @@ const schema = z.object({
   MEDIA_MODE: z.enum(["google", "mock", "offline"]).default("google"),
   /** Comma-separated emails allowed into /quan-tri (case-insensitive). Empty: nobody. */
   ADMIN_EMAILS: z.string().default(""),
+  /** Public address of Muse (e.g. https://muse.example.vn) for the command that connects Claude. Unset: the request's own address. */
+  MUSE_PUBLIC_URL: z.string().url().optional(),
+  /** Bank receiving subscription transfers (code from vietqr.app/banks.json, e.g. MB, VCB). All three or nothing. */
+  BANK_CODE: z.string().optional(),
+  BANK_ACCOUNT: z.string().regex(/^[A-Za-z0-9]*$/).optional(),
+  BANK_HOLDER: z.string().optional(),
+  /** HMAC secret of the SePay webhook. Never print or log it. */
+  SEPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** SePay API token for polling missed transactions. Optional: without it only the webhook is used. */
+  SEPAY_API_TOKEN: z.string().optional(),
 });
 
 export type Env = z.infer<typeof schema>;

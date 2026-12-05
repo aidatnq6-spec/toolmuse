@@ -1,0 +1,24 @@
+import { db } from "@/lib/db";
+import { jsonError } from "@/lib/http";
+import { TemplateInfoSchema } from "@/lib/build/catalog";
+import { withRunner } from "@/lib/build/runner-auth";
+
+/** Gives the build machine its owner's oldest waiting build. One at a time per machine. */
+export const POST = (req: Request) =>
+  withRunner(req, async (runner) => {
+    if (await db.build.count({ where: { runnerId: runner.id, status: "running" } })) return jsonError("Máy dựng đang bận", 409);
+    const templates = TemplateInfoSchema.array().safeParse(runner.templates);
+    const waiting = await db.build.findMany({ where: { userId: runner.userId, status: "queued" }, orderBy: { createdAt: "asc" }, take: 5 });
+    for (const b of waiting) {
+      const { count } = await db.build.updateMany({
+        where: { id: b.id, status: "queued" },
+        data: { status: "running", runnerId: runner.id, startedAt: new Date() },
+      });
+      if (!count) continue; // taken or cancelled meanwhile
+      const template = templates.success ? templates.data.find((t) => t.id === b.templateId) : undefined;
+      return Response.json({
+        build: { id: b.id, projectId: b.projectId, templateId: b.templateId, starterPrompt: template?.starterPrompt ?? `/${b.templateId}`, input: b.input },
+      });
+    }
+    return new Response(null, { status: 204 });
+  });

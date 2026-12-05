@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { cleanupOldMedia, daysLeftLabel, RETENTION_DAYS } from "@/worker/handlers/cleanup";
+import { cleanupIncoming, cleanupOldMedia, daysLeftLabel, RETENTION_DAYS } from "@/worker/handlers/cleanup";
 import { db } from "@/lib/db";
-import { getObject, putObject, projectKey } from "@/lib/storage";
+import { getObject, headObject, putObject, projectKey } from "@/lib/storage";
 import { resetDb } from "../helpers/db";
 import { startFakeS3 } from "../helpers/s3";
 import { seedProject, seedScenes } from "../helpers/fixtures";
@@ -47,6 +47,17 @@ describe("cleanupOldMedia", () => {
     await cleanupOldMedia(new Date());
     expect((await getObject(img)).toString()).toBe("i");
     expect((await getObject(out)).toString()).toBe("v");
+  });
+});
+
+describe("cleanupIncoming", () => {
+  it("deletes template zips uploaded but never confirmed, after a day", async () => {
+    await putObject("lib/incoming/u1/a.zip", Buffer.from("z"), "application/zip");
+    await putObject("lib/shared/t1/v1.zip", Buffer.from("z"), "application/zip");
+    expect(await cleanupIncoming(new Date())).toEqual({ deleted: 0 });
+    expect(await cleanupIncoming(new Date(Date.now() + 2 * DAY))).toEqual({ deleted: 1 });
+    expect(await headObject("lib/incoming/u1/a.zip")).toBeNull();
+    expect(await headObject("lib/shared/t1/v1.zip")).not.toBeNull();
   });
 });
 

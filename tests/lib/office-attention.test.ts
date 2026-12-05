@@ -105,3 +105,14 @@ describe("attention list", () => {
     expect((await buildOfficeSnapshot(user.id)).attention).toEqual([]);
   });
 });
+
+describe("template builds", () => {
+  beforeEach(resetDb);
+
+  it("a build's video waiting for review is in Cần xử lý, though the project has no scenes", async () => {
+    const { user } = await seedProject({ withAssets: false, withKey: false });
+    const p = await db.project.create({ data: { userId: user.id, title: "Mẫu dựng", config: {}, status: "done", buildTemplateId: "concept-02-lam-phat-long" } });
+    await db.render.create({ data: { projectId: p.id, settings: {}, status: "done", outputKey: "u/x/build.mp4" } });
+    expect((await userAttention(user.id)).filter((i) => i.projectId === p.id).map((i) => i.kind)).toEqual(["review"]);
+  });
+});

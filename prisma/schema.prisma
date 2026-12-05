@@ -50,6 +50,12 @@ model User {
   apiKeys      ApiKey[]
   projects     Project[]
   jobs         Job[]
+  runner       Runner?
+  builds       Build[]
+  templates    Template[]
+  mcpKey       McpKey?
+  orders       Order[]
+  entitlements Entitlement[]
 }
 
 model Session {
@@ -88,6 +94,9 @@ model Project {
   scenes      Scene[]
   renders     Render[]
   jobs        Job[]
+  builds      Build[]
+  /// Set when the project is a build on the user's build machine (a "Mẫu dựng"), not the Studio pipeline.
+  buildTemplateId String?
 
   @@index([userId])
 }
@@ -178,4 +187,188 @@ model UserPreset {
   createdAt DateTime @default(now())
 
   @@unique([userId, name])
+}
+
+enum BuildStatus {
+  queued
+  running
+  done
+  failed
+  cancelled
+}
+
+/// A build machine (Muse Runner) that runs the user's Claude Code skills. One per user.
+model Runner {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash       String    @unique
+  name            String    @default("")
+  /// TemplateInfo[] as last reported by the runner
+  templates       Json      @default("[]")
+  hiddenTemplates String[]  @default([])
+  /// { claude: boolean; gpu: string | null; resolveRunning: boolean }
+  machine         Json      @default("{}")
+  lastSeenAt      DateTime?
+  createdAt       DateTime  @default(now())
+  builds          Build[]
+}
+
+/// One run of a template skill on the build machine.
+model Build {
+  id              String      @id @default(cuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId       String
+  project         Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  runnerId        String?
+  runner          Runner?     @relation(fields: [runnerId], references: [id], onDelete: SetNull)
+  templateId      String
+  templateName    String
+  /// { folder?: string; script?: string; note?: string }
+  input           Json
+  status          BuildStatus @default(queued)
+  step            String?
+  log             String[]    @default([])
+  error           String?
+  cancelRequested Boolean     @default(false)
+  renderId        String?
+  /// "runner" (Muse Runner) or "mcp" (Claude Code through /api/mcp)
+  source          String      @default("runner")
+  templateVersionId String?
+  templateVersion String?
+  /// MCP builds: last call from Claude (no heartbeat)
+  lastReportAt    DateTime?
+  /// MCP builds: where the video is being uploaded
+  pendingVideoKey String?
+  startedAt       DateTime?
+  finishedAt      DateTime?
+  createdAt       DateTime    @default(now())
+
+  @@index([userId, status])
+}
+
+/// A "Mẫu dựng" in Muse's library: shared (ownerUserId null, uploaded by an admin) or one user's own.
+model Template {
+  id               String            @id @default(cuid())
+  slug             String
+  ownerUserId      String?
+  owner            User?             @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  enabled          Boolean           @default(true)
+  currentVersionId String?           @unique
+  createdAt        DateTime          @default(now())
+  versions         TemplateVersion[]
+
+  /// Uniqueness of shared slugs (owner null) is checked in code: Postgres treats NULLs as distinct.
+  @@unique([ownerUserId, slug])
+}
+
+/// One uploaded zip of a template; never overwritten.
+model TemplateVersion {
+  id           String   @id @default(cuid())
+  templateId   String
+  template     Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  version      String
+  key          String   @unique
+  sha256       String
+  size         Int
+  /// TemplateInfo read from concept.json / SKILL.md
+  info         Json
+  requirements String[]
+  /// Folder inside the zip that holds SKILL.md ("" at the root)
+  rootDir      String
+  createdAt    DateTime @default(now())
+
+  @@unique([templateId, version])
+}
+
+/// The user's Claude connection code for /api/mcp (only its hash).
+model McpKey {
+  id         String    @id @default(cuid())
+  userId     String    @unique
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+/** A subscription plan; price and days are copied into each order when it is made. */
+model Plan {
+  id       String  @id @default(cuid())
+  code     String  @unique
+  name     String
+  priceVnd Int
+  days     Int
+  enabled  Boolean @default(true)
+  sort     Int
+  orders   Order[]
+}
+
+/** A purchase waiting for (or settled by) a bank transfer whose content carries `code`. */
+model Order {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  planId    String
+  plan      Plan      @relation(fields: [planId], references: [id])
+  code      String    @unique
+  amountVnd Int
+  days      Int
+  /** pending | paid | cancelled ("expired" is pending past expiresAt, computed, never stored) */
+  status    String    @default("pending")
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  paidAt    DateTime?
+  paymentId String?   @unique
+  payments  Payment[]
+
+  @@index([userId, status])
+}
+
+/** A bank transaction received from the payment provider. Kept even when its user is deleted. */
+model Payment {
+  id           String   @id @default(cuid())
+  provider     String
+  providerTxId String
+  amountVnd    Int
+  content      String
+  code         String?
+  bankRef      String?
+  txAt         DateTime
+  receivedAt   DateTime @default(now())
+  /** webhook | poll | manual */
+  via          String
+  /** matched | review | refunded | ignored */
+  status       String
+  orderId      String?
+  order        Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  reason       String?
+  note         String?
+
+  @@unique([provider, providerTxId])
+  @@index([status])
+  @@index([bankRef])
+}
+
+/** A period of library access. A user's access ends at the latest endsAt. */
+model Entitlement {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /** trial | paid | gift */
+  kind      String
+  startsAt  DateTime
+  endsAt    DateTime
+  orderId   String?  @unique
+  paymentId String?
+  grantedBy String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, endsAt])
+}
+
+/** Highest provider transaction id already polled. */
+model BillingCursor {
+  provider String @id
+  lastTxId String
 }

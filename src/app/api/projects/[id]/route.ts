@@ -19,7 +19,12 @@ export const DELETE = (req: Request, { params }: Ctx) =>
     if (!project) return notFound();
     // Checked in the same statement, so a job that starts meanwhile is not pulled from under the worker.
     const { count } = await db.project.deleteMany({
-      where: { id: project.id, userId: user.id, jobs: { none: { status: { in: ["queued", "running"] } } } },
+      where: {
+        id: project.id,
+        userId: user.id,
+        jobs: { none: { status: { in: ["queued", "running"] } } },
+        builds: { none: { status: { in: ["queued", "running"] } } },
+      },
     });
     if (!count) return jsonError("Dự án đang được xử lý, vui lòng đợi xong rồi xóa", 409);
     try {

@@ -13,10 +13,16 @@ New-Item -ItemType Directory -Force $logs | Out-Null
 function Test-Listening($port) {
   [bool](Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
 }
-function Test-Worker {
+function Test-Node($entry) {
   $mine = [regex]::Escape($root)
   [bool](Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
-    Where-Object { $_.CommandLine -match $mine -and $_.CommandLine -match 'src/worker/index\.ts' })
+    Where-Object { $_.CommandLine -match $mine -and $_.CommandLine -match $entry })
+}
+function Test-Worker { Test-Node 'src/worker/index\.ts' }
+function Test-Runner { Test-Node 'src[\\/]runner[\\/]index\.ts' }
+# The build machine runner starts only once a connection code is in .env (Cài đặt › Máy dựng).
+function Test-RunnerToken {
+  (Test-Path "$root\.env") -and [bool](Select-String -Path "$root\.env" -Pattern '^\s*MUSE_RUNNER_TOKEN=\S' -Quiet)
 }
 $started = @{}
 function Start-Part($name, $script) {
@@ -43,6 +49,7 @@ try {
   if (-not (Test-Listening 9000)) { Start-Part 'storage' 'dev:s3' }
   if (-not (Test-Worker)) { Start-Part 'worker' 'worker' }
   if (-not (Test-Listening 3100)) { Start-Part 'web' 'dev' }
+  if ((Test-RunnerToken) -and -not (Test-Runner)) { Start-Part 'runner' 'runner' }
 
   $ready = $false
   for ($i = 0; $i -lt 60 -and -not $ready; $i++) {

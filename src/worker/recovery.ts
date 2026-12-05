@@ -1,5 +1,7 @@
 import type { Job } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { releaseProjects } from "@/lib/build/runner-builds";
+import { MCP_MAX_MS, MCP_TOO_LONG } from "@/lib/build/status";
 
 export const INTERRUPTED = "Bị gián đoạn, vui lòng thử lại";
 
@@ -70,4 +72,20 @@ export async function recoverInterruptedJobs(opts: { runningOlderThanMs: number;
   }
   if (stale.length) console.log(`[recovery] failed ${stale.length} interrupted job(s)`);
   return stale.length;
+}
+
+/** MCP builds have no heartbeat: one still running after MCP_MAX_MS is failed so it never hangs. */
+export async function failOverdueMcpBuilds(now = new Date()): Promise<number> {
+  const overdue = await db.build.findMany({
+    where: { source: "mcp", status: "running", startedAt: { lte: new Date(now.getTime() - MCP_MAX_MS) } },
+    select: { id: true, projectId: true },
+  });
+  if (!overdue.length) return 0;
+  const { count } = await db.build.updateMany({
+    where: { id: { in: overdue.map((b) => b.id) }, status: "running" },
+    data: { status: "failed", error: MCP_TOO_LONG, finishedAt: now },
+  });
+  await releaseProjects(overdue.map((b) => b.projectId));
+  if (count) console.log(`[recovery] failed ${count} overdue MCP build(s)`);
+  return count;
 }

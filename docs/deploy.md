@@ -8,8 +8,23 @@ Hướng dẫn dựng Muse trên một máy chủ Linux (Ubuntu 24.04) cho kho�
 |---|---|
 | VPS 4 vCPU / 8 GB RAM / 80 GB SSD | Ubuntu 24.04, đã cài Docker + Docker Compose (`curl -fsSL https://get.docker.com \| sh`) |
 | Tên miền | Trỏ bản ghi A (ví dụ `app.muse.vn`) về IP của VPS |
-| Cloudflare R2 | Tạo bucket `muse` và một API token quyền *Object Read & Write* cho bucket đó |
+| Cloudflare R2 | Tạo bucket `muse` và một API token quyền *Object Read & Write* cho bucket đó. Thêm luật CORS (bên dưới) |
 | Mô hình Google | ID mô hình chốt từ bước thử nghiệm (`docs/superpowers/spikes/`) |
+
+**CORS cho R2.** Trình duyệt gửi zip mẫu dựng thẳng lên R2, nên bucket phải cho phép địa chỉ của Muse. Vào R2 › bucket `muse` › Settings › CORS Policy và dán đoạn sau, thay `https://app.muse.vn` bằng tên miền thật:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://app.muse.vn"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["content-type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+Thiếu luật này thì nút **Tải zip mẫu** báo lỗi, dù mọi thứ khác vẫn chạy. Video Claude gửi qua cổng MCP đi bằng `curl`, không cần CORS.
 
 ## 2. Cài đặt lần đầu
 
@@ -42,8 +57,17 @@ VIDEO_MODEL=gemini-omni-1.2-flash   # Gemini Omni (Veo đã bị Google tắt tr
 GEMINI_TTS_MODEL=...
 AUDIO_MODE=veo        # veo = tiếng nói do mô hình video tự tạo; tts = lồng giọng riêng
 SCENE_SECONDS=8       # 3–15 giây (giới hạn của Gemini Omni)
-ADMIN_EMAILS=email-cua-anh@gmail.com   # ai được vào Văn phòng 3D /quan-tri/van-phong (cách nhau dấu phẩy)
+ADMIN_EMAILS=email-cua-anh@gmail.com   # ai được vào Quản trị (Văn phòng 3D, Mẫu dựng, Thuê bao), cách nhau dấu phẩy
+
+# Thuê bao (docs/billing.md)
+BANK_CODE=MB                # mã ngân hàng nhận tiền theo VietQR
+BANK_ACCOUNT=<số tài khoản>
+BANK_HOLDER=<TEN CHU TAI KHOAN>
+SEPAY_WEBHOOK_SECRET=<khóa HMAC của webhook SePay>
+SEPAY_API_TOKEN=<mã API SePay>   # để worker hỏi lại 10 phút một lần
 ```
+
+Cài SePay theo [billing.md › Cài đặt bên SePay](billing.md#cài-đặt-bên-sepay): webhook trỏ về `https://app.muse.vn/api/billing/sepay`.
 
 Chạy:
 
@@ -61,6 +85,12 @@ Caddy tự xin chứng chỉ HTTPS. Mở `https://app.muse.vn/dang-nhap` để k
 3. Làm một video 1 cảnh từ đầu đến cuối.
 4. **Bấm "Tải video"**: file tải về phải có tên tiếng Việt đúng dấu (kiểm tra R2 trả đúng tên file — phần này chưa thử được trên máy phát triển).
 5. Xem video có phụ đề tiếng Việt đúng dấu.
+6. Nếu dùng thư viện mẫu: tải một zip mẫu ở **Quản trị › Mẫu dựng**. Thanh tiến độ chạy hết và hiện "Đã thêm phiên bản …". Đây là lần đầu trình duyệt gửi file thẳng lên R2, nên phần này chưa thử được trên máy phát triển.
+
+7. **Chuyển khoản thật 1 gói 1 tháng** từ một tài khoản ngân hàng khác, bằng một tài khoản Muse thường (không phải quản trị): quét QR ở **Cài đặt › Thuê bao**. Trong vòng một phút trang phải hiện "Đã gia hạn đến …", và giao dịch hiện "Đã khớp" ở **Quản trị › Thuê bao**. Nếu nó nằm ở "Cần xem tay", xem lại tiền tố `MUSE` trong SePay. Log worker có `[billing]` nếu chưa đặt `SEPAY_API_TOKEN`.
+8. Nếu trước đây dùng `LIBRARY_EMAILS`, tặng họ 30 ngày một lần (xem billing.md):
+   `docker compose -f docker-compose.prod.yml exec -e LIBRARY_EMAILS=a@x.vn,b@y.vn web npx tsx scripts/billing-gift-library-emails.ts`
+   (trong image không có file `.env`, nên không dùng `npm run billing:gift-library-emails` ở đây).
 
 ## 4. Sao lưu cơ sở dữ liệu
 
