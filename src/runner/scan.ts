@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { sortTemplates, templateFromSkill, type TemplateInfo } from "@/lib/build/catalog";
 
@@ -9,8 +9,11 @@ export async function scanSkills(skillsDir: string): Promise<TemplateInfo[]> {
   const entries = await readdir(skillsDir, { withFileTypes: true }).catch(() => []);
   const found = await Promise.all(
     entries
-      .filter((e) => e.isDirectory())
-      .map(async (e) => templateFromSkill(e.name, { conceptJson: await read(join(skillsDir, e.name, "concept.json")), skillMd: await read(join(skillsDir, e.name, "SKILL.md")) })),
+      .map(async (e) => {
+        // Skills are often linked folders (symlinks / junctions): follow the link.
+        const isDir = e.isDirectory() || (e.isSymbolicLink() && (await stat(join(skillsDir, e.name)).then((s) => s.isDirectory(), () => false)));
+        return isDir ? templateFromSkill(e.name, { conceptJson: await read(join(skillsDir, e.name, "concept.json")), skillMd: await read(join(skillsDir, e.name, "SKILL.md")) }) : null;
+      }),
   );
   return sortTemplates(found.filter((t): t is TemplateInfo => t !== null));
 }

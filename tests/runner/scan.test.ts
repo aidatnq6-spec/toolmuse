@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { scanSkills } from "@/runner/scan";
@@ -18,6 +18,14 @@ describe("scanSkills", () => {
     await writeFile(join(dir, "loose-file.md"), "not a skill");
     const list = await scanSkills(dir);
     expect(list.map((t) => t.id)).toEqual(["concept-02-lam-phat-long", "video-ai-animation-dang-02"]);
+  });
+
+  it("follows linked skill folders (symlinks and junctions)", async () => {
+    const real = await mkdtemp(join(tmpdir(), "real-skill-"));
+    await writeFile(join(real, "SKILL.md"), "---\nname: concept-10\ndescription: BĐS\n---\n");
+    const dir = await mkdtemp(join(tmpdir(), "skills-"));
+    await symlink(real, join(dir, "concept-10"), "junction");
+    expect((await scanSkills(dir)).map((t) => t.id)).toEqual(["concept-10"]);
   });
 
   it("answers an empty list for a missing folder", async () => {
