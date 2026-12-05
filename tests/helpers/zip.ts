@@ -39,3 +39,22 @@ export async function makeUnsafeZip(files: Record<string, string>, renames: [str
   }
   return zip;
 }
+
+/** Rewrites the central-directory "uncompressed size" of `name` to `size`: a zip that lies about how big a file is. */
+export function lieAboutSize(zip: Buffer, name: string, size: number): Buffer {
+  const out = Buffer.from(zip);
+  for (let i = out.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02])); i !== -1; i = out.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), i + 4)) {
+    const len = out.readUInt16LE(i + 28);
+    if (out.subarray(i + 46, i + 46 + len).toString() === name) out.writeUInt32LE(size, i + 24);
+  }
+  return out;
+}
+
+/** Rewrites the end-of-central-directory record count: a zip claiming `count` files. */
+export function claimFileCount(zip: Buffer, count: number): Buffer {
+  const out = Buffer.from(zip);
+  const i = out.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  out.writeUInt16LE(count, i + 8);
+  out.writeUInt16LE(count, i + 10);
+  return out;
+}

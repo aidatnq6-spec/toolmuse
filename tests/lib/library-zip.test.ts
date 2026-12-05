@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { putObject } from "@/lib/storage";
 import { inspectSkillZip } from "@/lib/library/zip";
 import { startFakeS3 } from "../helpers/s3";
-import { conceptJson, makeUnsafeZip, makeZip, skillMd } from "../helpers/zip";
+import { claimFileCount, conceptJson, lieAboutSize, makeUnsafeZip, makeZip, skillMd } from "../helpers/zip";
 
 let stop: () => Promise<void>;
 beforeAll(async () => void (stop = await startFakeS3()));
@@ -39,6 +39,17 @@ describe("inspectSkillZip", () => {
     expect(await check(many)).toEqual({ ok: false, error: "Zip có quá 2.000 file" });
     expect(await check(Buffer.from("not a zip at all"))).toEqual({ ok: false, error: "Không đọc được file zip" });
     expect(await check({ "SKILL.md": skillMd(), "concept.json": conceptJson({ badge: "x".repeat(101) }) })).toEqual({ ok: false, error: "Thông tin mẫu không hợp lệ hoặc quá dài" });
+  });
+
+  it("never inflates more of SKILL.md than the limit, whatever size the zip claims (zip bomb)", async () => {
+    const bomb = await makeZip({ "SKILL.md": skillMd() + "a".repeat(2 * 1024 * 1024) });
+    const r = await check(lieAboutSize(bomb, "SKILL.md", 100));
+    expect(r).toEqual({ ok: false, error: "Thông tin mẫu không hợp lệ hoặc quá dài" });
+  });
+
+  it("refuses a zip claiming too many files before reading its index", async () => {
+    const zip = await makeZip({ "SKILL.md": skillMd() });
+    expect(await check(claimFileCount(zip, 60000))).toEqual({ ok: false, error: "Zip có quá 2.000 file" });
   });
 
   it("refuses a zip over 200 MB from its size alone", async () => {
