@@ -26,6 +26,8 @@ const schema = z.object({
   MEDIA_MODE: z.enum(["google", "mock", "offline"]).default("google"),
   /** Comma-separated emails allowed into /quan-tri (case-insensitive). Empty: nobody. */
   ADMIN_EMAILS: z.string().default(""),
+  /** Comma-separated emails (besides admins) allowed to use the template library and the MCP gateway. */
+  LIBRARY_EMAILS: z.string().default(""),
 });
 
 export type Env = z.infer<typeof schema>;

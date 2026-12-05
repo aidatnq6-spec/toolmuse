@@ -52,6 +52,8 @@ model User {
   jobs         Job[]
   runner       Runner?
   builds       Build[]
+  templates    Template[]
+  mcpKey       McpKey?
 }
 
 model Session {
@@ -229,9 +231,61 @@ model Build {
   error           String?
   cancelRequested Boolean     @default(false)
   renderId        String?
+  /// "runner" (Muse Runner) or "mcp" (Claude Code through /api/mcp)
+  source          String      @default("runner")
+  templateVersionId String?
+  templateVersion String?
+  /// MCP builds: last call from Claude (no heartbeat)
+  lastReportAt    DateTime?
+  /// MCP builds: where the video is being uploaded
+  pendingVideoKey String?
   startedAt       DateTime?
   finishedAt      DateTime?
   createdAt       DateTime    @default(now())
 
   @@index([userId, status])
+}
+
+/// A "Mẫu dựng" in Muse's library: shared (ownerUserId null, uploaded by an admin) or one user's own.
+model Template {
+  id               String            @id @default(cuid())
+  slug             String
+  ownerUserId      String?
+  owner            User?             @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  enabled          Boolean           @default(true)
+  currentVersionId String?           @unique
+  createdAt        DateTime          @default(now())
+  versions         TemplateVersion[]
+
+  /// Uniqueness of shared slugs (owner null) is checked in code: Postgres treats NULLs as distinct.
+  @@unique([ownerUserId, slug])
+}
+
+/// One uploaded zip of a template; never overwritten.
+model TemplateVersion {
+  id           String   @id @default(cuid())
+  templateId   String
+  template     Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  version      String
+  key          String   @unique
+  sha256       String
+  size         Int
+  /// TemplateInfo read from concept.json / SKILL.md
+  info         Json
+  requirements String[]
+  /// Folder inside the zip that holds SKILL.md ("" at the root)
+  rootDir      String
+  createdAt    DateTime @default(now())
+
+  @@unique([templateId, version])
+}
+
+/// The user's Claude connection code for /api/mcp (only its hash).
+model McpKey {
+  id         String    @id @default(cuid())
+  userId     String    @unique
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
 }
