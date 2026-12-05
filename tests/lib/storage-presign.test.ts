@@ -9,7 +9,7 @@ afterAll(() => stop());
 describe("presigned uploads", () => {
   it("a PUT to the signed URL lands in storage", async () => {
     const url = await signedPutUrl("lib/incoming/u1/a.zip", "application/zip");
-    const res = await fetch(url, { method: "PUT", headers: { "content-type": "application/zip" }, body: Buffer.from("hello zip") });
+    const res = await fetch(url, { method: "PUT", headers: { "content-type": "application/zip" }, body: new TextEncoder().encode("hello zip") });
     expect(res.ok).toBe(true);
     expect(await headObject("lib/incoming/u1/a.zip")).toMatchObject({ size: 9 });
   });
