@@ -12,16 +12,15 @@ Khác với [Runner](runner.md): Runner chạy trên máy dựng của chủ h�
 
 ## Ai được dùng
 
-Phần 1 chưa có thuê bao. Chỉ hai nhóm được dùng:
+Quản trị (`ADMIN_EMAILS`) và người có thuê bao còn hạn (xem [billing.md](billing.md)):
 
-- quản trị (`ADMIN_EMAILS`);
-- các email trong `LIBRARY_EMAILS`.
-
-Người khác thấy "Sắp ra mắt" trong Cài đặt, và cổng MCP trả 403 cho họ.
+- **dùng thử 7 ngày:** dùng mẫu chung, chưa tải được mẫu riêng;
+- **gói trả tiền hoặc được tặng:** dùng đủ, kể cả mẫu riêng;
+- **hết hạn:** vẫn kết nối, xem danh sách (kèm `het_han`) và xóa mẫu riêng, nhưng `bat_dau_dung` từ chối với lời nhắc gia hạn. Video đang dựng dở vẫn gửi về được;
+- **chưa đăng ký:** Cài đặt hiện thẻ giá và link tới Thuê bao; không tạo được mã kết nối.
 
 | Biến | Ý nghĩa |
 |---|---|
-| `LIBRARY_EMAILS` | Email được dùng thư viện mẫu và cổng MCP, cách nhau bằng dấu phẩy, không phân biệt hoa thường. Trống thì chỉ quản trị dùng được. |
 | `MUSE_PUBLIC_URL` | Địa chỉ công khai của Muse, ví dụ `https://muse.example.vn`. Dùng để ghi địa chỉ `/api/mcp` trong lệnh kết nối và `du_an_url`. Không đặt thì lấy theo địa chỉ của request. |
 
 ## Nối Claude Code
