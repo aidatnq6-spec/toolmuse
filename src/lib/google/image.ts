@@ -1,4 +1,4 @@
-import type { GoogleGenAI } from "@google/genai";
+import type { GenerateContentResponse, GoogleGenAI } from "@google/genai";
 import { env } from "@/lib/env";
 import type { ProjectConfig } from "@/lib/project/options";
 import { buildImagePrompt } from "@/lib/project/prompts";
@@ -40,6 +40,11 @@ export async function generateSceneImage(
     throw mapGoogleError(err);
   }
 
+  return imageFromResponse(res);
+}
+
+/** The image bytes of an image-model answer, or the matching Vietnamese error (blocked / no image). */
+export function imageFromResponse(res: GenerateContentResponse): Buffer {
   if (res.promptFeedback?.blockReason) throw new UserError(MSG.blockedScene);
   const candidate = res.candidates?.[0];
   const image = candidate?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData?.data;

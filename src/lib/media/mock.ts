@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { runFfmpeg } from "@/lib/media/ffmpeg";
+import { IMAGE_SIZE, type ImageAspect } from "@/lib/images/purposes";
 
 /**
  * Test mode (MEDIA_MODE=mock): a scene "image" is one of the uploaded photos cropped to 9:16,
@@ -21,6 +22,13 @@ export async function mockSceneImage(refs: { character: Buffer[]; product: Buffe
   }
   const source = pool[sceneIndex % pool.length];
   return sharp(source).rotate().resize(SIZE[aspect][0], SIZE[aspect][1], { fit: "cover", position: "attention" }).png().toBuffer();
+}
+
+/** Test mode for "Tạo Ảnh": one of the reference photos cover-cropped to the image size, or a plain frame. */
+export async function mockStillImage(refs: Buffer[], index: number, aspect: ImageAspect): Promise<Buffer> {
+  const [width, height] = IMAGE_SIZE[aspect];
+  if (!refs.length) return sharp({ create: { width, height, channels: 3, background: PLAIN[index % PLAIN.length] } }).png().toBuffer();
+  return sharp(refs[index % refs.length]).rotate().resize(width, height, { fit: "cover", position: "attention" }).png().toBuffer();
 }
 
 /** Test mode: a slow zoom-in clip of `seconds` from the scene image, with a silent audio track. */
