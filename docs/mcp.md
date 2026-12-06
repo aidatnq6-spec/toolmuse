@@ -27,9 +27,10 @@ Quản trị (`ADMIN_EMAILS`) và người có thuê bao còn hạn (xem [billin
 
 1. Trong Muse, vào **Cài đặt › Kết nối Claude** và bấm **Tạo mã kết nối**. Muse hiện một lệnh dạng sau, **chỉ một lần**:
    ```
-   claude mcp add --transport http muse https://<muse>/api/mcp --header "Authorization: Bearer mc_..."
+   claude mcp add --scope user --transport http muse https://<muse>/api/mcp --header "Authorization: Bearer mc_..."
    ```
-2. Mở Terminal trong Claude Code, dán lệnh, rồi khởi động lại Claude Code.
+   `--scope user` cho Claude Code thấy Muse ở mọi thư mục. Thiếu nó, Muse chỉ có khi mở Claude Code đúng thư mục đã chạy lệnh.
+2. Mở PowerShell hoặc Terminal và dán lệnh. Nếu đã kết nối bằng mã cũ, chạy `claude mcp remove muse --scope user` trước, vì tên `muse` đã có thì lệnh thêm sẽ báo lỗi. Chạy `claude mcp list` để kiểm tra: dòng `muse` phải báo đã kết nối. Sau đó mở lại Claude Code.
 3. Nói với Claude: *Dựng video theo mẫu "…" của Muse từ thư mục: D:\…*. Trang **Tạo Video › Mẫu dựng** có sẵn câu này cho từng mẫu, kèm nút "Sao chép câu lệnh".
 
 Mỗi người có một mã. Tạo mã mới làm Claude đang dùng mã cũ mất kết nối. Muse chỉ lưu sha256 của mã. Đừng dán mã vào chat, log hay commit.

@@ -27,4 +27,6 @@ export async function userFromMcpToken(authorization: string | null): Promise<Us
 /** Where Claude reaches the gateway: MUSE_PUBLIC_URL, else the address this request came in on. */
 export const mcpUrl = (req: Request) => `${(env.MUSE_PUBLIC_URL ?? new URL(req.url).origin).replace(/\/$/, "")}/api/mcp`;
 
-export const mcpAddCommand = (url: string, token: string) => `claude mcp add --transport http muse ${url} --header "Authorization: Bearer ${token}"`;
+/** `--scope user`: without it Claude Code only sees Muse when started in the folder the command ran in. */
+export const mcpAddCommand = (url: string, token: string) =>
+  `claude mcp add --scope user --transport http muse ${url} --header "Authorization: Bearer ${token}"`;
