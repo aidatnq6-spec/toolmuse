@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { db } from "@/lib/db";
 import { saveUserKey } from "@/lib/apikey";
 import { registerHandler, runJob, MAX_VIDEO_JOBS_PER_USER } from "@/worker/runner";
-import { enqueue, stopQueue } from "@/lib/jobs/queue";
+import { enqueue, stopQueue, JOB_TYPES, queueOptions } from "@/lib/jobs/queue";
 import { resetDb } from "../helpers/db";
 
 async function setup(withKey = true) {
@@ -84,5 +84,12 @@ describe("enqueue", () => {
     const { user, project } = await setup();
     const id = await enqueue({ userId: user.id, projectId: project.id, type: "script" });
     expect((await db.job.findUniqueOrThrow({ where: { id } })).status).toBe("queued");
+  });
+});
+
+describe("publish queue", () => {
+  it("is a job type with a 30-minute expiry and no retries", () => {
+    expect(JOB_TYPES).toContain("publish");
+    expect(queueOptions("publish")).toEqual({ retryLimit: 0, expireInSeconds: 1800 });
   });
 });
