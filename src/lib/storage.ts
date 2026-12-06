@@ -26,6 +26,9 @@ const s3 = () =>
 /** Key layout helper: u/<userId>/p/<projectId>/<rest> */
 export const projectKey = (userId: string, projectId: string, rest: string) => `u/${userId}/p/${projectId}/${rest}`;
 
+/** Key layout helper for "Tạo Ảnh" sets: u/<userId>/img/<setId>/<rest> */
+export const imageSetKey = (userId: string, setId: string, rest: string) => `u/${userId}/img/${setId}/${rest}`;
+
 export async function putObject(key: string, body: Buffer, mime: string): Promise<void> {
   await s3().send(new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Body: body, ContentType: mime }));
 }
