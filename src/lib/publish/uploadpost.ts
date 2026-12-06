@@ -34,14 +34,17 @@ const codeOf = (body: Body | null) => {
 };
 const RECONNECT_CODES = /not_connected|reauth|no_account|account_not_found/i;
 
+/** Message for a platform that refused a post (from its Upload-Post code). */
+export const failureMessage = (platform: Platform, code?: string) =>
+  code && RECONNECT_CODES.test(code) ? PUBLISH_MSG.reconnect(platform) : PUBLISH_MSG.failed(platform);
+
 /** Non-2xx → Vietnamese error. Never copies Upload-Post's text (it could echo the key). */
 function mapError(status: number, body: Body | null, platform?: Platform): UploadPostError {
   const code = codeOf(body);
   if (status === 401) return new UploadPostError(PUBLISH_MSG.badKey, code);
   if (status === 429) return new UploadPostError(PUBLISH_MSG.monthlyLimit, code);
   if (platform && status === 403) return new UploadPostError(PUBLISH_MSG.planBlocks(platform), code);
-  if (platform && code && RECONNECT_CODES.test(code)) return new UploadPostError(PUBLISH_MSG.reconnect(platform), code);
-  return new UploadPostError(platform ? PUBLISH_MSG.failed(platform) : PUBLISH_MSG.unreachable, code);
+  return new UploadPostError(platform ? failureMessage(platform, code) : PUBLISH_MSG.unreachable, code);
 }
 
 async function call(fetchImpl: typeof fetch, url: string, init: RequestInit, platform?: Platform): Promise<Body> {
