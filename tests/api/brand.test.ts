@@ -10,7 +10,7 @@ import { DELETE as deleteFont } from "@/app/api/brand/fonts/[id]/route";
 import { GET as getBundled } from "@/app/api/brand/fonts/bundled/[file]/route";
 import { db } from "@/lib/db";
 import { stopQueue } from "@/lib/jobs/queue";
-import { FONTS_DIR } from "@/lib/brand/fonts";
+import { FONTS_DIR, VIETNAMESE_LETTERS } from "@/lib/brand/fonts";
 import { headObject } from "@/lib/storage";
 import { resetDb } from "../helpers/db";
 import { authedUser, ctx } from "../helpers/auth";
@@ -152,7 +152,8 @@ describe("brand fonts", () => {
     const { cookie } = await authedUser();
     const res = await postFont(upload(cookie, latinOnlyFont(), "x.ttf"));
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/^Font thiếu chữ: /);
+    const expected = [...VIETNAMESE_LETTERS].filter((c) => !/^[a-z]$/.test(c)).slice(0, 10).join(", ");
+    expect((await res.json()).error).toBe(`Font thiếu chữ: ${expected}`);
     expect(await db.brandFont.count()).toBe(0);
   });
 

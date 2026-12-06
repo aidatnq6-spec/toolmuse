@@ -14,7 +14,7 @@ export async function createFont(userId: string, file: { name: string; bytes: Bu
   const ext = /\.(ttf|otf)$/i.exec(file.name)?.[1].toLowerCase();
   if (!ext) throw new UserError("Chỉ nhận font .ttf hoặc .otf");
   const { family, missing } = inspectFont(file.bytes);
-  if (missing.length) throw new UserError(`Font thiếu chữ: ${missing.slice(0, 12).join(" ")}${missing.length > 12 ? " …" : ""}`);
+  if (missing.length) throw new UserError(`Font thiếu chữ: ${missing.slice(0, 10).join(", ")}`);
 
   const id = randomUUID();
   const storageKey = brandKey(userId, `fonts/${id}.${ext}`);
