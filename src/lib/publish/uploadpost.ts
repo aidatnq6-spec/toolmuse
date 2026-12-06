@@ -1,11 +1,10 @@
 import { UserError } from "@/lib/google/errors";
+import { PLATFORMS, PLATFORM_LABEL, type Platform } from "@/lib/publish/platforms";
 
 /** Upload-Post (https://docs.upload-post.com): one API that posts to TikTok, Facebook Pages and YouTube for us. */
 const BASE = "https://api.upload-post.com";
 
-export type Platform = "tiktok" | "facebook" | "youtube";
-export const PLATFORMS: Platform[] = ["tiktok", "facebook", "youtube"];
-export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: "TikTok", facebook: "Fanpage", youtube: "YouTube" };
+export { PLATFORMS, PLATFORM_LABEL, type Platform } from "@/lib/publish/platforms";
 
 export const PUBLISH_MSG = {
   badKey: "Khóa Upload-Post không đúng hoặc đã bị thu hồi.",

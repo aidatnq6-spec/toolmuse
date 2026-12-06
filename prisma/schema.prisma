@@ -73,7 +73,7 @@ model ApiKey {
   id         String   @id @default(cuid())
   userId     String
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// "google" (Gemini API) or "openrouter"
+  /// "google" (Gemini API), "openrouter" or "uploadpost"
   provider   String   @default("google")
   ciphertext Bytes
   last4      String

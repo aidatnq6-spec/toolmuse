@@ -1,4 +1,4 @@
-import type { Platform } from "@/lib/publish/uploadpost";
+import type { Platform } from "@/lib/publish/platforms";
 
 const TITLE_MAX = 100;
 const TIKTOK_MAX = 2200;
