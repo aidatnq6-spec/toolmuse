@@ -227,6 +227,13 @@ describe("image_gen with a brand kit", () => {
     expect(after.outputKey).toBe(after.baseKey);
   }, 60_000);
 
+  it("leaves the set's own logo off too when useLogo is false", async () => {
+    const { user, set, image } = await kitSet({ useLogo: false, ownLogo: true });
+    expect(await runJob((await job(user.id, "image_gen", set.id, image.id)).id)).toBe("done");
+    const after = await db.generatedImage.findUniqueOrThrow({ where: { id: image.id } });
+    expect(after.outputKey).toBe(after.baseKey);
+  }, 60_000);
+
   it("the set's own logo wins over the kit logo", async () => {
     const { user, set, image } = await kitSet({ ownLogo: true });
     expect(await runJob((await job(user.id, "image_gen", set.id, image.id)).id)).toBe("done");

@@ -71,7 +71,7 @@ async function overlay(image: LoadedImage, base: Buffer): Promise<Buffer> {
       position: (image.textPosition ?? set.textPosition) as TextPosition,
       headline: set.withText ? image.headline : null,
       subline: set.withText ? image.subline : null,
-      logo: logoAsset ? await getObject(logoAsset.storageKey) : set.useLogo ? (look?.logo ?? null) : null,
+      logo: set.useLogo ? (logoAsset ? await getObject(logoAsset.storageKey) : (look?.logo ?? null)) : null,
       aspect: set.aspectRatio as ImageAspect,
       look,
       fontsDir,
@@ -133,7 +133,7 @@ export async function handleImageGen(job: Job, ctx: HandlerCtx): Promise<void> {
   const baseKey = imageSetKey(job.userId, set.id, `images/${image.index}/base-${randomUUID()}.png`);
   await putObject(baseKey, base, "image/png");
   let outputKey = baseKey;
-  if (set.withText || set.assets.some((a) => a.kind === "logo") || (await hasKitLogo(set))) {
+  if (set.withText || (set.useLogo && (set.assets.some((a) => a.kind === "logo") || (await hasKitLogo(set))))) {
     outputKey = imageSetKey(job.userId, set.id, `images/${image.index}/out-${randomUUID()}.png`);
     await putObject(outputKey, await overlay(image, base), "image/png");
   }

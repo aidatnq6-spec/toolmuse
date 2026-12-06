@@ -164,19 +164,21 @@ export function NewImageForm() {
           ))}
         </div>
 
-        {kits.length > 0 && (
+        {(kits.length > 0 || showUseLogo) && (
           <div className="flex flex-wrap items-end gap-4 text-sm">
-            <label className="flex flex-col gap-1.5">
-              <span className="font-medium">Thương hiệu</span>
-              <select className={inputClass} value={kitId} onChange={(e) => setKitId(e.target.value)}>
-                <option value="">Không dùng thương hiệu</option>
-                {kits.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {kits.length > 0 && (
+              <label className="flex flex-col gap-1.5">
+                <span className="font-medium">Thương hiệu</span>
+                <select className={inputClass} value={kitId} onChange={(e) => setKitId(e.target.value)}>
+                  <option value="">Không dùng thương hiệu</option>
+                  {kits.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {showUseLogo && (
               <label className="flex items-center gap-2 pb-2">
                 <input type="checkbox" checked={useLogo} onChange={(e) => setUseLogo(e.target.checked)} />
