@@ -8,11 +8,12 @@ vi.mock("@/lib/google/client", () => ({ googleClient: () => ({ models: { generat
 
 import { handleRender } from "@/worker/handlers/render";
 import { db } from "@/lib/db";
-import { getObject, putObject, projectKey } from "@/lib/storage";
+import { getObject, putObject, projectKey, brandKey } from "@/lib/storage";
 import { probe, runFfmpeg } from "@/lib/media/ffmpeg";
 import { resetDb } from "../helpers/db";
 import { startFakeS3 } from "../helpers/s3";
 import { seedProject, seedScenes } from "../helpers/fixtures";
+import { createKit, deleteKit } from "@/lib/brand/kits";
 
 let stop: () => Promise<void>;
 const dir = mkdtempSync(join(tmpdir(), "muse-rt-"));
@@ -155,4 +156,80 @@ describe("handleRender", () => {
     await expect(handleRender(job, { apiKey: "k" })).rejects.toMatchObject({ userMessage: "Còn cảnh chưa có video, hãy tạo video cho tất cả cảnh" });
     expect((await db.render.findFirstOrThrow()).status).toBe("failed");
   });
+});
+
+describe("handleRender with a brand kit", () => {
+  const kitInput = { name: "K", primary: "#112233", accent: "#F9B800", text: "#FFFFFF", headingFont: "bundled:montserrat", bodyFont: "bundled:lexend" };
+
+  async function kitWithLogo(userId: string) {
+    const kit = await createKit(userId, kitInput);
+    const sharp = (await import("sharp")).default;
+    const logoKey = brandKey(userId, "logo/k.png");
+    await putObject(logoKey, await sharp({ create: { width: 600, height: 600, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } } }).png().toBuffer(), "image/png");
+    await db.brandKit.update({ where: { id: kit.id }, data: { logoKey } });
+    return kit;
+  }
+
+  /** Mean red-minus-green of the top-right corner of the first frame: a red logo pushes it up. */
+  async function cornerRedness(renderId: string, name: string) {
+    const render = await db.render.findUniqueOrThrow({ where: { id: renderId } });
+    const out = join(dir, `${name}.mp4`);
+    (await import("node:fs")).writeFileSync(out, await getObject(render.outputKey!));
+    const png = join(dir, `${name}.png`);
+    await runFfmpeg(["-y", "-i", out, "-vf", "crop=180:180:860:50,scale=1:1", "-frames:v", "1", png]);
+    const sharp = (await import("sharp")).default;
+    const { data } = await sharp(png).raw().toBuffer({ resolveWithObject: true });
+    return data[0] - data[1];
+  }
+
+  async function renderWith(brandKitId: string | null, settings: object = {}) {
+    const { user, project } = await projectWithVideos(1);
+    return { user, project, ...(await renderIn(user.id, project.id, brandKitId, settings)) };
+  }
+  async function renderIn(userId: string, projectId: string, brandKitId: string | null, settings: object) {
+    await db.project.update({ where: { id: projectId }, data: { brandKitId } });
+    const render = await db.render.create({ data: { projectId, settings: { subtitles: false, keytext: false, ...settings } } });
+    const job = await db.job.create({ data: { userId, projectId, type: "render" } });
+    await handleRender(job, { apiKey: "k" });
+    return { render: await db.render.findUniqueOrThrow({ where: { id: render.id } }) };
+  }
+
+  it("uses the kit logo when the project has no own logo", async () => {
+    const plain = await renderWith(null);
+    const { user, project } = await projectWithVideos(1);
+    const kit = await kitWithLogo(user.id);
+    const branded = await renderIn(user.id, project.id, kit.id, {});
+    expect(branded.render.status).toBe("done");
+    const base = await cornerRedness(plain.render.id, "plain");
+    const withLogo = await cornerRedness(branded.render.id, "branded");
+    expect(withLogo - base).toBeGreaterThan(60);
+  }, 180_000);
+
+  it("leaves the kit logo off when useBrandLogo is false", async () => {
+    const { user, project } = await projectWithVideos(1);
+    const kit = await kitWithLogo(user.id);
+    const off = await renderIn(user.id, project.id, kit.id, { useBrandLogo: false });
+    const on = await renderIn(user.id, project.id, kit.id, {});
+    expect(await cornerRedness(on.render.id, "on")).toBeGreaterThan((await cornerRedness(off.render.id, "off")) + 60);
+  }, 180_000);
+
+  it("renders today's look after the kit was deleted", async () => {
+    const { user, project } = await projectWithVideos(1);
+    const kit = await createKit(user.id, kitInput);
+    await db.project.update({ where: { id: project.id }, data: { brandKitId: kit.id } });
+    await deleteKit(user.id, kit.id);
+    const { render } = await renderIn(user.id, project.id, (await db.project.findUniqueOrThrow({ where: { id: project.id } })).brandKitId, {});
+    expect(render.status).toBe("done");
+  }, 120_000);
+
+  it("renders subtitles and the CTA card with the kit fonts", async () => {
+    const { user, project } = await projectWithVideos(1);
+    const kit = await createKit(user.id, kitInput);
+    const sharp = (await import("sharp")).default;
+    const key = projectKey(user.id, project.id, "p.png");
+    await putObject(key, await sharp({ create: { width: 400, height: 400, channels: 3, background: "#e33" } }).png().toBuffer(), "image/png");
+    await db.asset.create({ data: { projectId: project.id, kind: "product", storageKey: key, mime: "image/png", order: 0 } });
+    const { render } = await renderIn(user.id, project.id, kit.id, { subtitles: true, ctaEnd: true });
+    expect(render.status).toBe("done");
+  }, 120_000);
 });

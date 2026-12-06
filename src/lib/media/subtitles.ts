@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { BrandLook } from "@/lib/brand/look";
+import { hexToAss } from "@/lib/brand/kits";
 
 export const RenderSettingsSchema = z.object({
   subtitles: z.boolean().default(true),
@@ -12,6 +14,8 @@ export const RenderSettingsSchema = z.object({
   ctaEnd: z.boolean().default(false),
   ctaText: z.string().trim().min(1).max(60).default("Bấm giỏ hàng mua ngay"),
   logoAssetId: z.string().optional(),
+  /** Show the brand kit's logo when the project has none of its own. */
+  useBrandLogo: z.boolean().default(true),
   musicAssetId: z.string().optional(),
   musicVolume: z.number().min(0).max(1).default(0.15),
   /** 1.1 kept so renders saved before 1.15 existed still parse. */
@@ -62,7 +66,7 @@ const ALIGN = { tren: 8, giua: 5, duoi: 2 } as const;
 const YELLOW = String.raw`{\c&H00D7FF&}`;
 
 /** ASS style line per subtitle style. Fields follow the V4+ Format line below. */
-function styleLine(settings: RenderSettings, aspect: Aspect): string {
+function styleLine(settings: RenderSettings, aspect: Aspect, look: BrandLook | null): string {
   const portrait = aspect === "9:16";
   const size = Math.round(FONT_PX[settings.fontSize] * (portrait ? 1 : 0.8));
   const marginV = settings.position === "giua" ? 0 : settings.position === "tren" ? (portrait ? 220 : 90) : portrait ? 300 : 110;
@@ -73,16 +77,17 @@ function styleLine(settings: RenderSettings, aspect: Aspect): string {
       : settings.subtitleStyle === "nen_den"
         ? [-1, 3, 14, 0, "&H80000000", "&H80000000"]
         : [-1, 1, 6, 2, "&H00000000", "&H64000000"];
-  return `Style: Default,${SUBTITLE_FONT},${size},&H00FFFFFF,&H00FFFFFF,${outlineColour},${backColour},${bold},0,0,0,100,100,0,0,${border},${outline},${shadow},${align},80,80,${marginV},1`;
+  return `Style: Default,${look?.body.family ?? SUBTITLE_FONT},${size},&H00FFFFFF,&H00FFFFFF,${outlineColour},${backColour},${bold},0,0,0,100,100,0,0,${border},${outline},${shadow},${align},80,80,${marginV},1`;
 }
 
 /** Keytext: big bold yellow phrase on the opposite side of the subtitles. */
-function keytextStyleLine(settings: RenderSettings, aspect: Aspect): string {
+function keytextStyleLine(settings: RenderSettings, aspect: Aspect, look: BrandLook | null): string {
   const portrait = aspect === "9:16";
   const size = Math.round(FONT_PX[settings.fontSize] * (portrait ? 1 : 0.8) * 1.6);
   const align = settings.position === "tren" ? 2 : 8;
   const marginV = portrait ? 380 : 140;
-  return `Style: Keytext,${SUBTITLE_FONT},${size},&H0000D7FF,&H0000D7FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,2,${align},80,80,${marginV},1`;
+  const colour = look ? hexToAss(look.accent) : "&H0000D7FF";
+  return `Style: Keytext,${look?.heading.family ?? SUBTITLE_FONT},${size},${colour},${colour},&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,2,${align},80,80,${marginV},1`;
 }
 
 const KEYTEXT_SECONDS = 1.2;
@@ -99,7 +104,9 @@ export type AssScene = {
   keytexts?: string[];
 };
 
-export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: Aspect = "9:16"): string {
+export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: Aspect = "9:16", look: BrandLook | null = null): string {
+  // Inline overrides use &HBBGGRR& (no alpha), unlike the style colours.
+  const highlight = look ? String.raw`{\c&H${hexToAss(look.accent).slice(4)}&}` : YELLOW;
   const [resX, resY] = aspect === "9:16" ? [1080, 1920] : [1920, 1080];
   const tiktok = settings.subtitleStyle === "tiktok";
   const header = [
@@ -112,8 +119,8 @@ export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: A
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    styleLine(settings, aspect),
-    keytextStyleLine(settings, aspect),
+    styleLine(settings, aspect, look),
+    keytextStyleLine(settings, aspect, look),
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -134,7 +141,7 @@ export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: A
       for (const line of lines) {
         const len = (scene.durationSec * line.length) / total;
         const text = tiktok ? escapeAss(line).toLocaleUpperCase("vi-VN") : escapeAss(line);
-        const colour = tiktok && lineNo++ % 2 === 1 ? YELLOW : "";
+        const colour = tiktok && lineNo++ % 2 === 1 ? highlight : "";
         if (t < sceneEnd) events.push(`Dialogue: 0,${at(t)},${at(Math.min(t + len, sceneEnd))},Default,,0,0,0,,${colour}${text}`);
         t += len;
       }
