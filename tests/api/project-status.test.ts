@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import { GET } from "@/app/api/projects/[id]/route";
 import { db } from "@/lib/db";
+import { saveUserKey } from "@/lib/apikey";
 import { SESSION_COOKIE, createSession } from "@/lib/auth/session";
 import { resetDb } from "../helpers/db";
 import { ctx } from "../helpers/auth";
@@ -55,5 +56,28 @@ describe("GET /api/projects/[id]", () => {
     await db.project.update({ where: { id: project.id }, data: { config: {} } });
     const body = await (await GET(await get(user.id), ctx({ id: project.id }))).json();
     expect(body.costEstimate).toBeNull();
+  });
+
+  it("shows each channel's post, in channel order, and where approval will post", async () => {
+    const { user, project } = await seedProject();
+    await saveUserKey(user.id, "upk_test_key_123", "uploadpost");
+    await db.publishSettings.create({ data: { userId: user.id, profile: "me", platforms: ["tiktok", "youtube"] } });
+    const render = await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/out.mp4" } });
+    await db.post.create({ data: { renderId: render.id, platform: "youtube", status: "done", url: "https://yt/1", visibility: "public" } });
+    await db.post.create({ data: { renderId: render.id, platform: "tiktok", status: "failed", error: "x" } });
+    const body = await (await GET(await get(user.id), ctx({ id: project.id }))).json();
+    expect(body.renders[0].posts).toEqual([
+      expect.objectContaining({ platform: "tiktok", status: "failed", error: "x", url: null, visibility: null }),
+      expect.objectContaining({ platform: "youtube", status: "done", url: "https://yt/1", visibility: "public", error: null }),
+    ]);
+    expect(body.renders[0].publishTargets).toEqual(["tiktok", "youtube"]);
+    expect(JSON.stringify(body)).not.toContain("upk_test_key_123");
+  });
+
+  it("has no publish targets without Upload-Post", async () => {
+    const { user, project } = await seedProject();
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/out.mp4" } });
+    const body = await (await GET(await get(user.id), ctx({ id: project.id }))).json();
+    expect(body.renders[0]).toMatchObject({ posts: [], publishTargets: [] });
   });
 });

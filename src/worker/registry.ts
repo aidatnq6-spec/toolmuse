@@ -3,3 +3,4 @@ import "@/worker/handlers/script";
 import "@/worker/handlers/scene-image";
 import "@/worker/handlers/scene-video";
 import "@/worker/handlers/render";
+import "@/worker/handlers/publish";

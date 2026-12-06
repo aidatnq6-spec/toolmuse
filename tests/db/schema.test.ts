@@ -32,4 +32,11 @@ describe("schema", () => {
       db.scene.create({ data: { projectId: project.id, index: 1, description: "d", camera: "c", action: "a", dialogue: "" } }),
     ).rejects.toThrow();
   });
+  it("allows one post per render and platform", async () => {
+    const project = await seed();
+    const render = await db.render.findFirstOrThrow({ where: { projectId: project.id } });
+    await db.post.create({ data: { renderId: render.id, platform: "tiktok" } });
+    await expect(db.post.create({ data: { renderId: render.id, platform: "tiktok" } })).rejects.toMatchObject({ code: "P2002" });
+    await expect(db.post.create({ data: { renderId: render.id, platform: "facebook" } })).resolves.toMatchObject({ status: "queued" });
+  });
 });

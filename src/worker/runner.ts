@@ -84,9 +84,10 @@ export async function runJob(jobId: string): Promise<RunResult> {
   try {
     handler = handlers.get(job.type);
     if (!handler) throw new Error(`no handler for ${job.type}`);
-    apiKey = await getUserKey(job.userId);
-    // Offline test mode never calls Google, so it needs no key.
-    if (!apiKey && env.MEDIA_MODE !== "offline") throw new UserError("Bạn chưa nhập API key");
+    // Posting goes through Upload-Post with its own key; offline test mode never calls Google. Neither needs a Google key.
+    const needsGoogle = job.type !== "publish" && env.MEDIA_MODE !== "offline";
+    apiKey = job.type === "publish" ? null : await getUserKey(job.userId);
+    if (!apiKey && needsGoogle) throw new UserError("Bạn chưa nhập API key");
     if (!(await claim(job))) return "deferred";
   } catch (err) {
     return fail(job, err);

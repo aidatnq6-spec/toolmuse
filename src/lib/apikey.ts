@@ -47,7 +47,7 @@ export async function validateGoogleKey(
   }
 }
 
-export type KeyProvider = "google" | "openrouter";
+export type KeyProvider = "google" | "openrouter" | "uploadpost";
 
 export async function saveUserKey(userId: string, apiKey: string, provider: KeyProvider = "google"): Promise<void> {
   const data = { ciphertext: new Uint8Array(encryptSecret(apiKey)), last4: last4(apiKey) };

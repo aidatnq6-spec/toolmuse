@@ -11,7 +11,7 @@ const dto = (scenes: SceneDTO[], renderStatus?: StepStatus): ProjectStatusDTO =>
   project: { id: "p", title: "P", status: "draft", config: {}, configValid: true, globalStyle: "", hasProduct: true },
   assets: [],
   scenes,
-  renders: renderStatus ? [{ id: "r", status: renderStatus, caption: null, hashtags: [], progress: 0, expired: false, review: { status: "pending", note: null, reviewedAt: null }, createdAt: "" }] : [],
+  renders: renderStatus ? [{ id: "r", status: renderStatus, caption: null, hashtags: [], progress: 0, expired: false, review: { status: "pending", note: null, reviewedAt: null }, posts: [], publishTargets: [], createdAt: "" }] : [],
   scriptJob: null,
   costEstimate: null,
   speechBudget: 24,

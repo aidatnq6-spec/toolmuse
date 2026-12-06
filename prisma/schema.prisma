@@ -38,6 +38,7 @@ enum JobType {
   scene_video
   scene_audio
   render
+  publish
 }
 
 model User {
@@ -48,6 +49,7 @@ model User {
   sessions     Session[]
   presets      UserPreset[]
   apiKeys      ApiKey[]
+  publishSettings PublishSettings?
   projects     Project[]
   jobs         Job[]
   runner       Runner?
@@ -71,7 +73,7 @@ model ApiKey {
   id         String   @id @default(cuid())
   userId     String
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// "google" (Gemini API) or "openrouter"
+  /// "google" (Gemini API), "openrouter" or "uploadpost"
   provider   String   @default("google")
   ciphertext Bytes
   last4      String
@@ -151,6 +153,46 @@ model Render {
   reviewNote   String?
   reviewedAt   DateTime?
   createdAt    DateTime   @default(now())
+  posts        Post[]
+}
+
+enum SocialPlatform {
+  tiktok
+  facebook
+  youtube
+}
+
+/// One approved render posted to one channel through Upload-Post. Unique per render and platform: never posted twice.
+model Post {
+  id         String         @id @default(cuid())
+  renderId   String
+  render     Render         @relation(fields: [renderId], references: [id], onDelete: Cascade)
+  platform   SocialPlatform
+  status     StepStatus     @default(queued)
+  /// "public" or "private" once posted (TikTok falls back to private when public is not allowed).
+  visibility String?
+  /// Upload-Post request_id: set once the video is sent, so a restarted job polls instead of sending again.
+  requestId  String?
+  /// Bumped by "Thử lại" after Upload-Post gave a definite answer, so the retry gets a fresh Idempotency-Key.
+  attempt    Int            @default(0)
+  url        String?
+  error      String?
+  createdAt  DateTime       @default(now())
+  postedAt   DateTime?
+  jobs       Job[]
+
+  @@unique([renderId, platform])
+}
+
+/// Where approved videos are posted: the user's Upload-Post profile (the key lives in ApiKey, provider "uploadpost").
+model PublishSettings {
+  userId         String           @id
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profile        String
+  facebookPageId String?
+  /// Channels connected at the last check; approval posts to these.
+  platforms      SocialPlatform[]
+  checkedAt      DateTime?
 }
 
 enum ReviewStatus {
@@ -168,6 +210,8 @@ model Job {
   type       JobType
   sceneId    String?
   scene      Scene?     @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  postId     String?
+  post       Post?      @relation(fields: [postId], references: [id], onDelete: Cascade)
   status     StepStatus @default(queued)
   attempt    Int        @default(0)
   error      String?

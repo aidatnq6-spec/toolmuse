@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getPublishTargets } from "@/lib/publish/settings";
 import { renderDTO, type RenderDTO } from "@/lib/project/status";
 
 /** A runner that has not called in for this long is shown as off. Heartbeats come every 30 s. */
@@ -59,7 +60,7 @@ export async function getBuildView(userId: string, projectId: string, now = new 
   if (!project || !build) return null;
   const runner = build.runner ?? (await db.runner.findUnique({ where: { userId } }));
   const lastSeen = runner?.lastSeenAt ?? null;
-  const render = build.renderId ? await db.render.findUnique({ where: { id: build.renderId } }) : null;
+  const render = build.renderId ? await db.render.findUnique({ where: { id: build.renderId }, include: { posts: true } }) : null;
   return {
     project: { id: project.id, title: project.title },
     build: {
@@ -81,6 +82,6 @@ export async function getBuildView(userId: string, projectId: string, now = new 
           : !lastSeen || now.getTime() - lastSeen.getTime() > LOST_AFTER_MS),
     },
     runnerOnline: runnerOnline(lastSeen, now),
-    render: render ? await renderDTO(render, project.title) : null,
+    render: render ? await renderDTO(render, project.title, await getPublishTargets(userId)) : null,
   };
 }

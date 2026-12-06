@@ -24,7 +24,8 @@ export function BuildView({ initial }: { initial: BuildViewDTO }) {
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string>();
   const { build, render, project } = view;
-  const active = build.status === "queued" || build.status === "running";
+  const posting = !!render?.posts.some((p) => p.status === "queued" || p.status === "running");
+  const active = build.status === "queued" || build.status === "running" || posting;
 
   const refresh = useCallback(async () => {
     setView(await api<BuildViewDTO>(`/api/projects/${project.id}/build`));

@@ -67,6 +67,8 @@ Tests hit a real database: default `postgresql://muse@localhost:5433/muse_test` 
 
 **Subscriptions.** `src/lib/billing/`: `Plan` → `Order` (code `MUSEXXXXXX`, QR via vietqr.app) → `Payment` from the SePay webhook (`/api/billing/sepay`, HMAC) or a 10-minute worker poll (`muse.billing-poll`), deduped on `(provider, providerTxId)`; a matched payment adds an `Entitlement` period after the current end (`grantDays()` locks the `User` row). Kinds: trial (7 days once, no private uploads), paid, gift; expired users keep viewing/deleting but cannot start builds. Unmatched payments wait in Quản trị › Thuê bao (`/quan-tri/thue-bao`). Setup and fake webhook: `docs/billing.md`.
 
+**Auto-posting.** Approving a render (`/api/renders/[id]/review`) posts it to the user's TikTok / Facebook Page / YouTube through Upload-Post (`src/lib/publish/`): one `Post` row per render × platform (unique, so never twice) and one `publish` job each. The worker sends the MP4 with `Idempotency-Key = Post.id`, stores Upload-Post's `requestId` before polling, and recovery re-queues a post that already has one instead of failing it. No auto-retry; users press "Thử lại". Key in `ApiKey` (`provider "uploadpost"`), profile in `PublishSettings`. Docs: `docs/publish.md`.
+
 **UI.** The main screen is the Studio (`src/app/du-an/[id]/page.tsx` → `src/components/studio/Studio.tsx`), a client component that polls project state; step enable/disable logic is in `src/lib/project/step-state.ts`. Tailwind v4.
 
 `spike/` holds one-off probe scripts used to choose models (run with `npx tsx spike/<file>.ts`); not part of the app.

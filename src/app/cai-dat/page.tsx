@@ -6,6 +6,7 @@ import { RunnerSettings } from "@/components/build/RunnerSettings";
 import { Subscription } from "@/components/billing/Subscription";
 import { SubscribeCard } from "@/components/billing/SubscribeCard";
 import { McpConnect } from "@/components/library/McpConnect";
+import { PublishSettings } from "@/components/publish/PublishSettings";
 import { TemplateLibrary } from "@/components/library/TemplateLibrary";
 import { libraryAccess } from "@/lib/billing/entitlements";
 import { DEFAULT_PLANS } from "@/lib/billing/plans";
@@ -41,6 +42,13 @@ export default async function SettingsPage() {
             Dùng khi dự án chọn “Nguồn tạo video: OpenRouter · Veo 3.1 Lite”. Tạo key tại openrouter.ai → Keys, nạp tiền tại openrouter.ai → Credits. Key được mã hóa.
           </p>
           <ApiKeyForm initialLast4={openrouterLast4} provider="openrouter" />
+        </section>
+        <section id="dang-tu-dong" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
+          <h2 className="font-bold">Đăng tự động</h2>
+          <p className="text-sm text-muted">
+            Duyệt video xong, Muse tự đăng lên TikTok, Fanpage và YouTube qua Upload-Post. Tạo hồ sơ và nối ba kênh tại app.upload-post.com, rồi nhập khóa API và tên hồ sơ. TikTok cần gói trả phí.
+          </p>
+          <PublishSettings />
         </section>
         <section id="ket-noi-claude" className="panel flex scroll-mt-20 flex-col gap-3 p-5">
           <h2 className="font-bold">Kết nối Claude</h2>

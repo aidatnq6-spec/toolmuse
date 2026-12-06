@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { jsonError, notFound, withUser } from "@/lib/http";
+import { startPublishing } from "@/lib/publish/start";
 
 type Ctx = { params: Promise<{ renderId: string }> };
 
@@ -9,7 +10,7 @@ const BodySchema = z.object({
   note: z.string().trim().max(1000).optional(),
 });
 
-/** Sign-off on a finished video: approve it for posting, or send it back with what to fix. */
+/** Sign-off on a finished video: approve it (which posts it to the connected channels), or send it back with what to fix. */
 export const PUT = (req: Request, { params }: Ctx) =>
   withUser(req, async (user) => {
     const render = await db.render.findFirst({ where: { id: (await params).renderId, project: { userId: user.id } } });
@@ -24,5 +25,7 @@ export const PUT = (req: Request, { params }: Ctx) =>
       where: { id: render.id },
       data: { reviewStatus: status, reviewNote: note || null, reviewedAt: status === "pending" ? null : new Date() },
     });
-    return Response.json({ reviewStatus: updated.reviewStatus, reviewNote: updated.reviewNote, reviewedAt: updated.reviewedAt });
+    // Approval is the go-ahead to post: each connected channel gets the video once.
+    const posting = status === "approved" ? await startPublishing(render, user.id) : 0;
+    return Response.json({ reviewStatus: updated.reviewStatus, reviewNote: updated.reviewNote, reviewedAt: updated.reviewedAt, posting });
   });

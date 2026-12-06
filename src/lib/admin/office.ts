@@ -96,7 +96,7 @@ export type AttentionItem = {
 };
 export type OfficeSnapshot = { generatedAt: string; draftCount: number; attention: AttentionItem[]; rooms: Record<RoomId, OfficeRoom> };
 
-const JOB_ROOM: Record<JobType, RoomId> = { script: "script", scene_image: "image", scene_video: "video", scene_audio: "video", render: "render" };
+const JOB_ROOM: Record<JobType, RoomId> = { script: "script", scene_image: "image", scene_video: "video", scene_audio: "video", render: "render", publish: "done" };
 const WINDOW_DAYS = 30;
 const MAX_PROJECTS = 50;
 
