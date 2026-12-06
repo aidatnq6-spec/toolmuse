@@ -92,3 +92,59 @@ describe("buildAss v2 styles and positions", () => {
     expect(RenderSettingsSchema.safeParse({ transition: "zoom" }).success).toBe(false);
   });
 });
+
+describe("buildAss start times and keytext", () => {
+  const s = (over: Record<string, unknown>) => RenderSettingsSchema.parse({ subtitleStyle: "co_dien", ...over });
+  const kt = (ass: string) => ass.split("\n").filter((l) => l.startsWith("Dialogue: 1,") && l.includes(",Keytext,"));
+
+  it("uses explicit scene starts (transitions overlap scenes)", () => {
+    const ass = buildAss([{ dialogue: "Một", durationSec: 2, start: 0 }, { dialogue: "Hai", durationSec: 2, start: 1.6 }], s({ keytext: false }));
+    expect(dialogueEvents(ass)[1]).toContain("0:00:01.60,0:00:03.60");
+  });
+
+  it("shows a keytext upper-cased for 1.2 s at the moment it is spoken", () => {
+    const ass = buildAss([{ dialogue: "Hôm nay giảm giá 50% cho mọi đơn", durationSec: 4, keytexts: ["giảm giá 50%"] }], s({}));
+    const [line] = kt(ass);
+    expect(line).toContain("GIẢM GIÁ 50%");
+    // "giảm giá 50%" starts at char 8 of 32 → 1.0 s
+    expect(line).toContain("0:00:01.00,0:00:02.20");
+    expect(line).toContain(String.raw`\t(0,150,\fscx100\fscy100)`);
+  });
+
+  it("never overlaps two keytexts", () => {
+    // "mua một" 0–1.2 s kept; "tặng một" (~0.55 s) overlaps → skipped; "thôi" moved to 0.8 s to fit → overlaps → skipped
+    const ass = buildAss([{ dialogue: "Mua một tặng một hôm nay thôi", durationSec: 2, keytexts: ["mua một", "tặng một", "thôi"] }], s({}));
+    const lines = kt(ass);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("MUA MỘT");
+  });
+
+  it("writes keytext only when subtitles are off, and nothing when keytext is off", () => {
+    const scene = { dialogue: "Giá chỉ 99k", durationSec: 3, keytexts: ["99k"] };
+    const onlyKt = buildAss([scene], s({ subtitles: false }));
+    expect(dialogueEvents(onlyKt).filter((l) => l.includes(",Default,"))).toHaveLength(0);
+    expect(kt(onlyKt)).toHaveLength(1);
+    expect(kt(buildAss([scene], s({ keytext: false })))).toHaveLength(0);
+  });
+
+  it("puts keytext opposite the subtitles", () => {
+    const align = (pos: string) => buildAss([], s({ position: pos })).split("\n").find((l) => l.startsWith("Style: Keytext"))!.split(",")[18];
+    expect(align("duoi")).toBe("8");
+    expect(align("giua")).toBe("8");
+    expect(align("tren")).toBe("2");
+  });
+
+  it("moves a phrase at the end of the line earlier so it fits in the scene", () => {
+    const ass = buildAss([{ dialogue: "Giá chỉ 99k", durationSec: 3, keytexts: ["99k"] }], s({}));
+    expect(kt(ass)[0]).toContain("0:00:01.80,0:00:03.00");
+  });
+
+  it("skips keytext in a scene too short to read it", () => {
+    expect(kt(buildAss([{ dialogue: "99k", durationSec: 0.4, keytexts: ["99k"] }], s({})))).toHaveLength(0);
+  });
+
+  it("divides keytext times by the playback speed", () => {
+    const ass = buildAss([{ dialogue: "Giá 99k", durationSec: 5, keytexts: ["Giá"] }], s({ speed: 1.25 }));
+    expect(kt(ass)[0]).toContain("0:00:00.00,0:00:00.96");
+  });
+});

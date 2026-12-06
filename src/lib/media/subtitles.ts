@@ -76,7 +76,30 @@ function styleLine(settings: RenderSettings, aspect: Aspect): string {
   return `Style: Default,${SUBTITLE_FONT},${size},&H00FFFFFF,&H00FFFFFF,${outlineColour},${backColour},${bold},0,0,0,100,100,0,0,${border},${outline},${shadow},${align},80,80,${marginV},1`;
 }
 
-export function buildAss(scenes: { dialogue: string; durationSec: number }[], settings: RenderSettings, aspect: Aspect = "9:16"): string {
+/** Keytext: big bold yellow phrase on the opposite side of the subtitles. */
+function keytextStyleLine(settings: RenderSettings, aspect: Aspect): string {
+  const portrait = aspect === "9:16";
+  const size = Math.round(FONT_PX[settings.fontSize] * (portrait ? 1 : 0.8) * 1.6);
+  const align = settings.position === "tren" ? 2 : 8;
+  const marginV = portrait ? 380 : 140;
+  return `Style: Keytext,${SUBTITLE_FONT},${size},&H0000D7FF,&H0000D7FF,&H00000000,&H64000000,-1,0,0,0,100,100,0,0,1,6,2,${align},80,80,${marginV},1`;
+}
+
+const KEYTEXT_SECONDS = 1.2;
+const KEYTEXT_MIN_SECONDS = 0.6;
+const POP = String.raw`{\fscx80\fscy80\t(0,150,\fscx100\fscy100)\fad(0,150)}`;
+const fold = (s: string) => s.normalize("NFC").toLocaleLowerCase("vi-VN");
+
+export type AssScene = {
+  dialogue: string;
+  durationSec: number;
+  /** Start on the merged timeline before speed-up; defaults to the sum of the previous scenes' durations. */
+  start?: number;
+  /** Phrases from the dialogue to show as Keytext. */
+  keytexts?: string[];
+};
+
+export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: Aspect = "9:16"): string {
   const [resX, resY] = aspect === "9:16" ? [1080, 1920] : [1920, 1080];
   const tiktok = settings.subtitleStyle === "tiktok";
   const header = [
@@ -90,6 +113,7 @@ export function buildAss(scenes: { dialogue: string; durationSec: number }[], se
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
     styleLine(settings, aspect),
+    keytextStyleLine(settings, aspect),
     "",
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -98,18 +122,38 @@ export function buildAss(scenes: { dialogue: string; durationSec: number }[], se
   const events: string[] = [];
   let offset = 0;
   let lineNo = 0;
+  const at = (sec: number) => assTime(sec / settings.speed);
   for (const scene of scenes) {
-    const lines = splitLines(scene.dialogue);
-    const total = lines.reduce((n, l) => n + l.length, 0);
-    let t = offset;
-    for (const line of lines) {
-      const len = (scene.durationSec * line.length) / total;
-      const text = tiktok ? escapeAss(line).toLocaleUpperCase("vi-VN") : escapeAss(line);
-      const colour = tiktok && lineNo++ % 2 === 1 ? YELLOW : "";
-      events.push(`Dialogue: 0,${assTime(t / settings.speed)},${assTime((t + len) / settings.speed)},Default,,0,0,0,,${colour}${text}`);
-      t += len;
+    const start = scene.start ?? offset;
+    if (settings.subtitles) {
+      const lines = splitLines(scene.dialogue);
+      const total = lines.reduce((n, l) => n + l.length, 0);
+      let t = start;
+      for (const line of lines) {
+        const len = (scene.durationSec * line.length) / total;
+        const text = tiktok ? escapeAss(line).toLocaleUpperCase("vi-VN") : escapeAss(line);
+        const colour = tiktok && lineNo++ % 2 === 1 ? YELLOW : "";
+        events.push(`Dialogue: 0,${at(t)},${at(t + len)},Default,,0,0,0,,${colour}${text}`);
+        t += len;
+      }
     }
-    offset += scene.durationSec;
+    if (settings.keytext && scene.keytexts?.length && scene.dialogue) {
+      // Spoken time is estimated from where the phrase sits in the line, like the subtitle timing.
+      const folded = fold(scene.dialogue);
+      const sceneEnd = start + scene.durationSec;
+      let freeFrom = start;
+      for (const phrase of scene.keytexts) {
+        const index = folded.indexOf(fold(phrase));
+        if (index < 0) continue;
+        // A phrase near the end of the line is moved earlier so it still fits in the scene.
+        const t0 = Math.max(start, Math.min(start + (scene.durationSec * index) / folded.length, sceneEnd - KEYTEXT_SECONDS));
+        const t1 = Math.min(t0 + KEYTEXT_SECONDS, sceneEnd);
+        if (t0 < freeFrom - 0.001 || t1 - t0 < KEYTEXT_MIN_SECONDS) continue;
+        events.push(`Dialogue: 1,${at(t0)},${at(t1)},Keytext,,0,0,0,,${POP}${escapeAss(phrase).toLocaleUpperCase("vi-VN")}`);
+        freeFrom = t1;
+      }
+    }
+    offset = start + scene.durationSec;
   }
   return [...header, ...events].join("\n") + "\n";
 }
