@@ -4,6 +4,7 @@ import { headObject } from "@/lib/storage";
 import { getBuildView } from "@/lib/build/status";
 import { userAttention } from "@/lib/admin/office";
 import { confirmVideo, listTemplates, reportError, reportProgress, startBuild, videoUploadUrl } from "@/lib/mcp/tools";
+import { createKit } from "@/lib/brand/kits";
 import { resetDb } from "../helpers/db";
 import { authedUser } from "../helpers/auth";
 import { member } from "../helpers/billing";
@@ -77,6 +78,45 @@ describe("MCP tools", () => {
     expect(view?.build).toMatchObject({ status: "done", step: "Cắt lời" });
     expect(view?.render?.review.status).toBe("pending");
     expect((await userAttention(a.id)).map((i) => [i.projectId, i.kind])).toEqual([[build.projectId, "review"]]);
+  });
+
+  it("bat_dau_dung sends the default kit, none with 'khong', and refuses an unknown name listing kits", async () => {
+    const { a } = await world();
+    const kit = { primary: "#112233", accent: "#F9B800", text: "#FFFFFF", headingFont: "bundled:lexend", bodyFont: "bundled:be-vietnam-pro" };
+    await createKit(a.id, { ...kit, name: "Chú Nâu" });
+    const second = await createKit(a.id, { ...kit, name: "Khác" });
+    type Brand = { ten: string; mau_nhan: string; font_tieu_de: { ten: string; link: string }; logo: string | null } | null;
+    const start = async (extra: object) => data<Started & { thuong_hieu: Brand }>(await startBuild(a, { mau: "rieng-a", kich_ban: "x", ...extra }, BASE));
+
+    const def = await start({});
+    expect(def.thuong_hieu).toMatchObject({ ten: "Chú Nâu", mau_nhan: "#F9B800", logo: null });
+    expect(def.thuong_hieu!.font_tieu_de).toEqual({ ten: "Lexend", link: `${BASE}/api/brand/fonts/bundled/Lexend-Regular.ttf` });
+    expect(def.lenh_mo_dau).toContain("Thương hiệu: Chú Nâu");
+    expect(def.lenh_mo_dau).toContain("#F9B800");
+    const proj = await db.build.findUniqueOrThrow({ where: { id: def.viec }, include: { project: true } });
+    expect(proj.project.brandKitId).not.toBeNull();
+
+    const byName = await start({ thuong_hieu: "Khác" });
+    expect(byName.thuong_hieu?.ten).toBe("Khác");
+    expect((await start({ thuong_hieu: second.id })).thuong_hieu?.ten).toBe("Khác");
+
+    const none = await start({ thuong_hieu: "khong" });
+    expect(none.thuong_hieu).toBeNull();
+    expect(none.lenh_mo_dau).not.toContain("Thương hiệu:");
+    expect((await db.build.findUniqueOrThrow({ where: { id: none.viec }, include: { project: true } })).project.brandKitId).toBeNull();
+
+    expect(await startBuild(a, { mau: "rieng-a", kich_ban: "x", thuong_hieu: "Không có" }, BASE)).toEqual({
+      ok: false,
+      error: "Không tìm thấy thương hiệu. Bạn có: Chú Nâu, Khác",
+    });
+  });
+
+  it("bat_dau_dung without any kit answers thuong_hieu null and refuses a named kit", async () => {
+    const { a } = await world();
+    const s = data<Started & { thuong_hieu: unknown }>(await startBuild(a, { mau: "rieng-a", kich_ban: "x" }, BASE));
+    expect(s.thuong_hieu).toBeNull();
+    const r = await startBuild(a, { mau: "rieng-a", kich_ban: "x", thuong_hieu: "X" }, BASE);
+    expect(r).toEqual({ ok: false, error: "Không tìm thấy thương hiệu. Bạn chưa có thương hiệu nào" });
   });
 
   it("drop the earlier upload when Claude asks for a new link", async () => {

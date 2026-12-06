@@ -24,4 +24,22 @@ describe("buildPrompt", () => {
     expect(p).not.toContain("Kịch bản:");
     expect(p).not.toContain("Ghi chú của người dùng");
   });
+
+  it("the brand block comes before the Muse instructions", () => {
+    const brand = {
+      ten: "Chú Nâu",
+      mau_chinh: "#112233",
+      mau_nhan: "#F9B800",
+      mau_chu: "#FFFFFF",
+      font_tieu_de: { ten: "Lexend", link: "http://x/l.ttf" },
+      font_noi_dung: { ten: "Be Vietnam Pro", link: "http://x/b.ttf" },
+      logo: "http://x/logo.png",
+    };
+    const p = buildPrompt({ ...base, input: { folder: "E:\A" }, brand }, "footage", workDir);
+    expect(p).toContain("Thương hiệu: Chú Nâu");
+    expect(p).toContain("#F9B800");
+    expect(p).toContain("http://x/logo.png");
+    expect(p.indexOf("Thương hiệu")).toBeLessThan(p.indexOf("--- Muse ---"));
+    expect(buildPrompt({ ...base, brand: null }, "script", workDir)).not.toContain("Thương hiệu");
+  });
 });

@@ -6,7 +6,7 @@ import { confirmVideo, listTemplates, reportError, reportProgress, startBuild, v
 export const INSTRUCTIONS = `Muse là thư viện mẫu dựng video. Khi người dùng muốn dựng video theo một mẫu của Muse, làm theo thứ tự:
 1. danh_sach_mau nếu chưa biết mã mẫu.
 2. Kiểm máy theo "máy cần" của mẫu (card đồ họa, Python, thư viện, font…). Thiếu gì thì báo người dùng trước khi bắt đầu.
-3. bat_dau_dung với mẫu và đầu vào (thư mục cảnh quay hoặc kịch bản, ghi chú).
+3. bat_dau_dung với mẫu và đầu vào (thư mục cảnh quay hoặc kịch bản, ghi chú, thuong_hieu nếu người dùng nói rõ). Nếu kết quả có thuong_hieu thì lenh_mo_dau đã kèm khối thương hiệu: luôn đặt logo lên video.
 4. Nếu thu_muc_cache chưa có SKILL.md: tải link_tai, so sha256 (khác thì tải lại một lần, vẫn khác thì bao_loi), giải nén vào thu_muc_cache. Nếu zip có một thư mục gốc (zip_co_thu_muc_goc) thì đặt nội dung bên trong thư mục đó vào thu_muc_cache.
 5. Làm theo lenh_mo_dau. Dùng bản trong thu_muc_cache, không dùng skill cùng tên đã cài trong ~/.claude/skills. Được hỏi người dùng khi thiếu thông tin.
 6. Gọi bao_tien_do sau mỗi bước lớn. Nhận dung: true thì dừng ngay và báo người dùng việc đã bị dừng trên Muse.
@@ -34,6 +34,7 @@ export function museMcpServer(user: User, baseUrl: string): McpServer {
         thu_muc: z.string().max(500).optional().describe("Đường dẫn thư mục cảnh quay trên máy này (mẫu footage)"),
         kich_ban: z.string().max(20_000).optional().describe("Kịch bản hoặc chủ đề"),
         ghi_chu: z.string().max(1000).optional().describe("Ghi chú của người dùng"),
+        thuong_hieu: z.string().max(100).optional().describe("Tên hoặc id thương hiệu của người dùng; bỏ trống = thương hiệu mặc định, \"khong\" = không dùng thương hiệu"),
       },
     },
     async (args) => answer(await startBuild(user, args, baseUrl)),

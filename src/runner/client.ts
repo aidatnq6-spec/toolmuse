@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import type { TemplateInfo } from "@/lib/build/catalog";
+import type { BrandHandoff } from "@/lib/brand/handoff-text";
 import type { RunnerConfig } from "@/runner/config";
 
 export type ClaimedBuild = {
@@ -9,6 +10,8 @@ export type ClaimedBuild = {
   templateId: string;
   starterPrompt: string;
   input: { folder?: string; script?: string; note?: string };
+  /** The project's brand kit as a hint; absent from older Muse servers. */
+  brand?: BrandHandoff | null;
 };
 
 export type Machine = { claude: boolean; gpu: string | null; resolveRunning: boolean };

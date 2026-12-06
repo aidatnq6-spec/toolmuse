@@ -8,6 +8,8 @@ import { starterForCache } from "@/lib/library/prompt";
 import { listUsableTemplates } from "@/lib/library/templates";
 import { libraryAccess } from "@/lib/billing/entitlements";
 import { expiredMessage } from "@/lib/library/access";
+import { brandHandoff, brandPromptBlock } from "@/lib/brand/handoff";
+import { resolveKitChoice } from "@/lib/brand/kits";
 import { deleteObject, headObject, projectKey, signedPutUrl, signedUrl } from "@/lib/storage";
 
 /** What a tool answers: data for Claude, or a Vietnamese error it can show the user. */
@@ -25,7 +27,20 @@ export async function listTemplates(user: User, baseUrl: string): Promise<ToolRe
   return ok((await libraryAccess(user)).allowed ? { mau } : { mau, het_han: expiredMessage(baseUrl) });
 }
 
-export type StartArgs = { mau: string; thu_muc?: string; kich_ban?: string; ghi_chu?: string };
+export type StartArgs = { mau: string; thu_muc?: string; kich_ban?: string; ghi_chu?: string; thuong_hieu?: string };
+
+const KIT_NOT_FOUND = "Không tìm thấy thương hiệu";
+
+/** The MCP `thuong_hieu` argument as a kit id: omitted = default, "khong" = none, else a kit name or id. */
+async function kitFromArg(userId: string, arg: string | undefined): Promise<{ id: string | null } | { error: string }> {
+  const wanted = arg?.trim();
+  if (!wanted) return { id: await resolveKitChoice(userId, undefined) };
+  if (wanted.toLowerCase() === "khong") return { id: null };
+  const kits = await db.brandKit.findMany({ where: { userId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, name: true } });
+  const kit = kits.find((k) => k.id === wanted) ?? kits.find((k) => k.name === wanted) ?? kits.find((k) => k.name.toLowerCase() === wanted.toLowerCase());
+  if (kit) return { id: kit.id };
+  return { error: kits.length ? `${KIT_NOT_FOUND}. Bạn có: ${kits.map((k) => k.name).join(", ")}` : `${KIT_NOT_FOUND}. Bạn chưa có thương hiệu nào` };
+}
 
 /** Starts a build of a library template: a project, a running build, and everything Claude needs to do it. */
 export async function startBuild(user: User, args: StartArgs, baseUrl: string): Promise<ToolResult> {
@@ -43,11 +58,16 @@ export async function startBuild(user: User, args: StartArgs, baseUrl: string): 
   if (info.input === "footage" && !folder) return err("Mẫu này cần đường dẫn thư mục cảnh quay");
   if (info.input === "script" && !script) return err("Mẫu này cần kịch bản hoặc chủ đề");
 
+  const kitChoice = await kitFromArg(user.id, args.thuong_hieu);
+  if ("error" in kitChoice) return err(kitChoice.error);
+  const brand = await brandHandoff(kitChoice.id, user.id, baseUrl);
+
   const cacheDir = `~/muse-mau/${template.slug}/${version.version}`;
   const starter = starterForCache(info.starterPrompt, cacheDir);
   let prompt = info.input === "footage" ? `${starter} ${folder}` : `${starter}\n${script}`;
   if (info.input === "footage" && script) prompt += `\n\nKịch bản:\n${script}`;
   if (note) prompt += `\n\nGhi chú của người dùng: ${note}`;
+  if (brand) prompt += `\n\n${brandPromptBlock(brand)}`;
 
   const now = new Date();
   const date = now.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
@@ -58,6 +78,7 @@ export async function startBuild(user: User, args: StartArgs, baseUrl: string): 
       title: `${info.name} · ${date}`,
       config: {},
       status: "rendering",
+      brandKitId: kitChoice.id,
       buildTemplateId: template.slug,
       builds: {
         create: {
@@ -83,6 +104,7 @@ export async function startBuild(user: User, args: StartArgs, baseUrl: string): 
     thu_muc_cache: cacheDir,
     zip_co_thu_muc_goc: version.rootDir || null,
     lenh_mo_dau: prompt,
+    thuong_hieu: brand,
     may_can: version.requirements,
     buoc_tiep: [
       "Kiểm máy theo may_can; thiếu gì thì báo người dùng trước khi làm tiếp.",

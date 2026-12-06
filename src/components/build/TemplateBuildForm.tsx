@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ErrorText, Field, Spinner, api, inputClass, jsonInit } from "@/components/ui";
+import type { KitDTO } from "@/lib/brand/view";
 import type { TemplateInfo } from "@/lib/build/catalog";
 import { LibraryTemplates } from "@/components/library/LibraryTemplates";
 
@@ -36,6 +37,8 @@ function MachineBuildForm() {
   const [folder, setFolder] = useState("");
   const [script, setScript] = useState("");
   const [note, setNote] = useState("");
+  const [kits, setKits] = useState<KitDTO[]>([]);
+  const [kitId, setKitId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -46,6 +49,13 @@ function MachineBuildForm() {
         setRunner(null);
         setError(e instanceof Error ? e.message : "Không đọc được máy dựng");
       });
+    // The kit select is optional: without the list the build simply uses Muse's default.
+    api<{ kits: KitDTO[] }>("/api/brand/kits")
+      .then(({ kits }) => {
+        setKits(kits);
+        setKitId(kits.find((k) => k.isDefault)?.id ?? "");
+      })
+      .catch(() => {});
   }, []);
 
   if (runner === undefined) return <Spinner />;
@@ -70,7 +80,7 @@ function MachineBuildForm() {
     setBusy(true);
     setError(undefined);
     try {
-      const body = { templateId: template.id, ...(footage ? { folder } : {}), ...(script.trim() ? { script } : {}), ...(note.trim() ? { note } : {}) };
+      const body = { templateId: template.id, ...(footage ? { folder } : {}), ...(script.trim() ? { script } : {}), ...(note.trim() ? { note } : {}), ...(kitId !== undefined ? { brandKitId: kitId || null } : {}) };
       const { projectId } = await api<{ projectId: string }>("/api/builds", jsonInit("POST", body));
       router.push(`/du-an/${projectId}`);
     } catch (e) {
@@ -136,6 +146,20 @@ function MachineBuildForm() {
           <Field label="Ghi chú">
             <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
           </Field>
+          {kits.length > 0 ? (
+            <Field label="Thương hiệu">
+              <select className={inputClass} value={kitId ?? ""} onChange={(e) => setKitId(e.target.value)}>
+                {kits.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.name}
+                  </option>
+                ))}
+                <option value="">Không dùng thương hiệu</option>
+              </select>
+            </Field>
+          ) : (
+            <p className="text-xs text-muted">Chưa có thương hiệu — Muse dùng kiểu mặc định</p>
+          )}
           <div className="flex items-center gap-3">
             <Button busy={busy} disabled={!ready} onClick={submit}>
               Gửi máy dựng
