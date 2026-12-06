@@ -12,7 +12,7 @@ export const PUBLISH_STALE_MS = 35 * 60_000;
  * Puts the scene / render / project a failed job was working on into a state the user can retry from.
  * Safe to call more than once and from any failure path (handler error, missing key, crash recovery).
  */
-export async function failJobDomain(job: Pick<Job, "type" | "projectId" | "sceneId" | "postId">, message: string): Promise<void> {
+export async function failJobDomain(job: Pick<Job, "type" | "projectId" | "sceneId" | "postId" | "imageSetId" | "imageId">, message: string): Promise<void> {
   switch (job.type) {
     case "script": {
       if (!job.projectId) return;
@@ -51,6 +51,15 @@ export async function failJobDomain(job: Pick<Job, "type" | "projectId" | "scene
     case "publish":
       if (job.postId)
         await db.post.updateMany({ where: { id: job.postId, status: { in: ["queued", "running"] } }, data: { status: "failed", error: message } });
+      return;
+    case "image_ideas":
+      if (job.imageSetId)
+        await db.imageSet.updateMany({ where: { id: job.imageSetId, status: { in: ["queued", "running"] } }, data: { status: "failed", error: message } });
+      return;
+    case "image_gen":
+    case "image_text":
+      if (job.imageId)
+        await db.generatedImage.updateMany({ where: { id: job.imageId, status: { in: ["queued", "running"] } }, data: { status: "failed", error: message } });
       return;
   }
 }

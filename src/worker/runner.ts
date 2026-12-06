@@ -40,7 +40,8 @@ async function claim(job: Job): Promise<boolean> {
 }
 
 async function finish(jobId: string, status: "done" | "failed", error?: string) {
-  await db.job.update({ where: { id: jobId }, data: { status, error: error ?? null, finishedAt: new Date() } });
+  // updateMany: the row is gone if its image set was deleted while the job ran.
+  await db.job.updateMany({ where: { id: jobId }, data: { status, error: error ?? null, finishedAt: new Date() } });
 }
 
 const NOT_RETRYABLE = new Set<string>([
@@ -90,8 +91,8 @@ export async function runJob(jobId: string): Promise<RunResult> {
   try {
     handler = handlers.get(job.type);
     if (!handler) throw new Error(`no handler for ${job.type}`);
-    // Posting goes through Upload-Post with its own key; offline test mode never calls Google. Neither needs a Google key.
-    const needsGoogle = job.type !== "publish" && env.MEDIA_MODE !== "offline";
+    // Posting goes through Upload-Post with its own key; re-drawing an image's text and offline test mode never call Google.
+    const needsGoogle = job.type !== "publish" && job.type !== "image_text" && env.MEDIA_MODE !== "offline";
     apiKey = job.type === "publish" ? null : await getUserKey(job.userId);
     if (!apiKey && needsGoogle) throw new UserError("Bạn chưa nhập API key");
     if (!(await claim(job))) return "deferred";
