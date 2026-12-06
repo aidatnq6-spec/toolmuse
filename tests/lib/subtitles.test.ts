@@ -87,5 +87,8 @@ describe("buildAss v2 styles and positions", () => {
   it("accepts the new settings with their defaults", () => {
     expect(s({})).toMatchObject({ trimSilence: false, subtitleStyle: "tiktok", ctaEnd: false, ctaText: "Bấm giỏ hàng mua ngay" });
     expect(s({ speed: 1.15 }).speed).toBe(1.15);
+    expect(s({})).toMatchObject({ keytext: true, transition: "cat" });
+    expect(s({ transition: "chop" }).transition).toBe("chop");
+    expect(RenderSettingsSchema.safeParse({ transition: "zoom" }).success).toBe(false);
   });
 });

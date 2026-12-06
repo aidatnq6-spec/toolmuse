@@ -16,6 +16,10 @@ export const RenderSettingsSchema = z.object({
   musicVolume: z.number().min(0).max(1).default(0.15),
   /** 1.1 kept so renders saved before 1.15 existed still parse. */
   speed: z.union([z.literal(1), z.literal(1.1), z.literal(1.15), z.literal(1.25)]).default(1),
+  /** "Từ khóa nhấn": 1–2 highlighted key phrases per scene, independent of the subtitles. */
+  keytext: z.boolean().default(true),
+  /** "Chuyển cảnh": Cắt thẳng · Hòa mờ · Lướt ngang · Chớp trắng. */
+  transition: z.enum(["cat", "hoa_mo", "luot", "chop"]).default("cat"),
 });
 
 export type Aspect = "9:16" | "16:9";

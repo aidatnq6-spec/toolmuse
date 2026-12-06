@@ -71,6 +71,15 @@ export type MergeInput = {
 };
 
 export const CTA_SECONDS = 2.5;
+export const LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000";
+
+/** Integrated loudness (LUFS) of a file's audio, measured with ebur128. */
+export async function measureLoudness(path: string): Promise<number> {
+  const log = await runFfmpeg(["-nostats", "-i", path, "-af", "ebur128", "-f", "null", "-"]);
+  const all = [...log.matchAll(/I:\s+(-?[\d.]+) LUFS/g)];
+  if (!all.length) throw new Error("ebur128 printed no integrated loudness");
+  return Number(all[all.length - 1][1]);
+}
 const SIZE = { "9:16": [1080, 1920], "16:9": [1920, 1080] } as const;
 
 /** Shop logo width: at most 18% of the video width, height keeps the aspect. */
@@ -162,8 +171,10 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
   parts.push(`${v}format=yuv420p[vout]`);
   if (musicPath) {
     parts.push(`[${musicIndex}:a]${AFMT},volume=${settings.musicVolume}[mus]`);
-    parts.push(`${a}[mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]`);
-  } else parts.push(`${a}anull[aout]`);
+    parts.push(`${a}[mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[amix]`);
+  } else parts.push(`${a}anull[amix]`);
+  // Even loudness on every platform; loudnorm works at 192 kHz internally, so resample back.
+  parts.push(`[amix]${LOUDNORM}[aout]`);
 
   args.push(
     "-filter_complex", parts.join(";"),

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter, ctaLayout } from "@/lib/media/ffmpeg";
+import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter, ctaLayout, measureLoudness } from "@/lib/media/ffmpeg";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
 
 const dir = mkdtempSync(join(tmpdir(), "muse-ff-"));
@@ -42,6 +42,16 @@ describe("mergeScenes", () => {
     const info = await probe(p("fast.mp4"));
     expect(info.duration).toBeGreaterThan(3.0);
     expect(info.duration).toBeLessThan(3.4);
+  }, 120_000);
+});
+
+describe("loudness", () => {
+  it("normalises the merged audio to about -14 LUFS", async () => {
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc=size=720x1280:rate=24:duration=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=4,volume=0.05", "-shortest", "-pix_fmt", "yuv420p", p("quiet.mp4")]);
+    await mergeScenes({ clips: [p("quiet.mp4")], settings, out: p("loud.mp4") });
+    const lufs = await measureLoudness(p("loud.mp4"));
+    expect(lufs).toBeGreaterThan(-16);
+    expect(lufs).toBeLessThan(-12);
   }, 120_000);
 });
 
