@@ -10,7 +10,7 @@ const LINKS: { href: string; label: string; icon: IconName; admin?: true }[] = [
   { href: "/du-an", label: "Dự án", icon: "grid" },
   { href: "/ket-qua", label: "Kết quả", icon: "play" },
   { href: "/quan-tri/van-phong", label: "Văn phòng 3D", icon: "office", admin: true },
-  { href: "/quan-tri/mau-dung", label: "Mẫu dựng", icon: "grid", admin: true },
+  { href: "/quan-tri/mau-dung", label: "Mẫu chung", icon: "grid", admin: true },
   { href: "/quan-tri/thue-bao", label: "Thuê bao", icon: "tune", admin: true },
   { href: "/cai-dat", label: "Cài đặt", icon: "tune" },
 ];
