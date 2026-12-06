@@ -33,7 +33,7 @@ export const POST = (req: Request, { params }: Ctx) =>
       const key = projectKey(user.id, scene.projectId, `scenes/${scene.index}/image-${randomUUID()}.png`);
       await putObject(key, png, "image/png");
       if (scene.imageKey) await deleteObject(scene.imageKey).catch(() => {});
-      await db.scene.update({ where: { id: scene.id }, data: { imageStatus: "done", imageKey: key, videoStatus: "idle", error: null } });
+      await db.scene.update({ where: { id: scene.id }, data: { imageStatus: "done", imageKey: key, imageVia: null, videoStatus: "idle", videoVia: null, error: null } });
       return Response.json({ ok: true });
     }
 
@@ -42,6 +42,6 @@ export const POST = (req: Request, { params }: Ctx) =>
     const key = projectKey(user.id, scene.projectId, `scenes/${scene.index}/video-${randomUUID()}.mp4`);
     await putObject(key, bytes, "video/mp4");
     if (scene.videoKey) await deleteObject(scene.videoKey).catch(() => {});
-    await db.scene.update({ where: { id: scene.id }, data: { videoStatus: "done", videoKey: key, error: null } });
+    await db.scene.update({ where: { id: scene.id }, data: { videoStatus: "done", videoKey: key, videoVia: null, error: null } });
     return Response.json({ ok: true });
   });

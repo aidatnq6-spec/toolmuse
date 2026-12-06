@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { GoogleGenAI } from "@google/genai";
 import { generateSceneVideo, filesDownloadUrl } from "@/lib/google/video";
+import { canFallBack } from "@/lib/openrouter/fallback";
 import { buildVideoPrompt } from "@/lib/project/prompts";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { validConfig } from "../helpers/fixtures";
@@ -63,6 +64,16 @@ describe("generateSceneVideo (Gemini Omni, Interactions API)", () => {
     expect(get).toHaveBeenCalledWith({ name: "files/abc123" });
     expect(fetchBytes).toHaveBeenCalledWith(filesDownloadUrl("abc123"), "the-key");
     expect(filesDownloadUrl("abc123")).toBe("https://generativelanguage.googleapis.com/v1beta/files/abc123:download?alt=media");
+  });
+
+  it("a failed download of a finished clip is a failed video, never a quota/key error that would bill a second clip", async () => {
+    for (const status of [429, 403, 404]) {
+      const fetchBytes = vi.fn(async () => Promise.reject(Object.assign(new Error("x"), { status })));
+      const { ai } = fakeAi({ id: "v1", status: "completed", output_video: { uri: "https://x/v1beta/files/abc" } }, ["ACTIVE"]);
+      const err = await generateSceneVideo(ai, "k", image, scene, config, { ...fast, fetchBytes }).catch((e) => e);
+      expect(err.userMessage).toBe("Không tạo được video, vui lòng thử lại");
+      expect(canFallBack(err)).toBe(false);
+    }
   });
 
   it("gives up with a clear message when a URI file never becomes ACTIVE", async () => {

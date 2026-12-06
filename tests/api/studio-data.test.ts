@@ -84,6 +84,22 @@ describe("upload into a scene", () => {
   });
 });
 
+describe("upload clears the OpenRouter mark", () => {
+  it("an uploaded image clears imageVia and videoVia; an uploaded clip clears videoVia", async () => {
+    const { user, project } = await seedProject();
+    const [scene] = await seedScenes(project.id, 1, { imageStatus: "done", imageKey: "k", videoStatus: "done", videoKey: "v" });
+    await db.scene.update({ where: { id: scene.id }, data: { imageVia: "openrouter", videoVia: "openrouter" } });
+    const cookie = await cookieFor(user.id);
+    await uploadToScene(multipart(cookie, { kind: "image", file: file(await jpeg(), "a.jpg") }), ctx({ sceneId: scene.id }));
+    expect(await db.scene.findUniqueOrThrow({ where: { id: scene.id } })).toMatchObject({ imageVia: null, videoVia: null });
+
+    await db.scene.update({ where: { id: scene.id }, data: { videoVia: "openrouter" } });
+    const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypisom"), Buffer.alloc(64)]);
+    await uploadToScene(multipart(cookie, { kind: "video", file: file(mp4, "v.mp4") }), ctx({ sceneId: scene.id }));
+    expect((await db.scene.findUniqueOrThrow({ where: { id: scene.id } })).videoVia).toBeNull();
+  });
+});
+
 describe("logo asset", () => {
   it("accepts a PNG logo and rejects JPEG", async () => {
     const { user, project } = await seedProject();

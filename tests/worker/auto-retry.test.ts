@@ -4,6 +4,7 @@ import { registerHandler, runJob, isRetryable } from "@/worker/runner";
 import { stopQueue } from "@/lib/jobs/queue";
 import { KeyError } from "@/lib/apikey";
 import { MSG, UserError } from "@/lib/google/errors";
+import { OR_MSG } from "@/lib/openrouter/video";
 import { resetDb } from "../helpers/db";
 import { startFakeS3 } from "../helpers/s3";
 import { seedProject, seedScenes, validConfig } from "../helpers/fixtures";
@@ -30,7 +31,7 @@ describe("isRetryable", () => {
   it("retries overload and network errors but not refusals, credit, key or missing-image errors", () => {
     expect(isRetryable(new UserError(MSG.busy))).toBe(true);
     expect(isRetryable(new Error("socket hang up"))).toBe(true);
-    for (const msg of [MSG.blockedScene, MSG.blockedPrompt, MSG.noCredit, MSG.noModel, "Bạn chưa nhập API key", "Cần tạo ảnh cảnh này trước"]) {
+    for (const msg of [MSG.blockedScene, MSG.blockedPrompt, MSG.noCredit, MSG.noModel, "Bạn chưa nhập API key", "Cần tạo ảnh cảnh này trước", OR_MSG.noCredit, OR_MSG.invalidKey, OR_MSG.noKey, OR_MSG.noModel]) {
       expect(isRetryable(new UserError(msg))).toBe(false);
     }
     expect(isRetryable(new KeyError("invalid"))).toBe(false);

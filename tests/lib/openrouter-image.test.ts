@@ -53,6 +53,11 @@ describe("generateImageOpenRouter", () => {
     const boom = (async () => {
       throw new Error("ECONNRESET sk-or-x");
     }) as unknown as typeof fetch;
-    await expect(generateImageOpenRouter("sk-or-x", [], "p", "1:1", { fetchImpl: boom })).rejects.toMatchObject({ userMessage: MSG.network });
+    await expect(generateImageOpenRouter("sk-or-x", [], "p", "1:1", { fetchImpl: boom })).rejects.toMatchObject({ userMessage: OR_MSG.network });
+  });
+
+  it("names OpenRouter, not Google, when OpenRouter is busy or lacks the model", async () => {
+    await expect(generateImageOpenRouter("k", [], "p", "1:1", { fetchImpl: fakeFetch(503, {}).fetch })).rejects.toMatchObject({ userMessage: OR_MSG.busy });
+    await expect(generateImageOpenRouter("k", [], "p", "1:1", { fetchImpl: fakeFetch(404, {}).fetch })).rejects.toMatchObject({ userMessage: OR_MSG.noModel });
   });
 });

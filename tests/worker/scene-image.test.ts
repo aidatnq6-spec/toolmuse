@@ -74,6 +74,15 @@ describe("scene_image when Google refuses", () => {
     expect((await getObject(after.imageKey!)).equals(png)).toBe(true);
   });
 
+  it("a Google redraw clears imageVia, and any new image clears videoVia", async () => {
+    const { scene, job } = await sceneJob(true);
+    await db.scene.update({ where: { id: scene.id }, data: { imageVia: "openrouter", videoVia: "openrouter" } });
+    generateContent.mockResolvedValue(ok);
+    await handleSceneImage(job, { apiKey: "AIzaSyTESTKEY000000000000000000000000" });
+    expect(orImage).not.toHaveBeenCalled();
+    expect(await db.scene.findUniqueOrThrow({ where: { id: scene.id } })).toMatchObject({ imageStatus: "done", imageVia: null, videoVia: null });
+  });
+
   it("without an OpenRouter key keeps the quota error", async () => {
     const { scene, job } = await sceneJob(false);
     generateContent.mockRejectedValue(quota());

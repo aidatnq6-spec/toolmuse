@@ -17,6 +17,10 @@ export const OR_MSG = {
   invalidKey: "API key OpenRouter không hợp lệ, vui lòng kiểm tra ở Cài đặt",
   noCredit: "Tài khoản OpenRouter hết tiền, hãy nạp thêm tại openrouter.ai",
   noKey: "Bạn chưa nhập API key OpenRouter",
+  busy: "OpenRouter đang quá tải, vui lòng thử lại sau ít phút",
+  network: "Không kết nối được OpenRouter, vui lòng thử lại",
+  noModel: "Mô hình OpenRouter này không dùng được với tài khoản của bạn",
+  badRequest: "OpenRouter không nhận yêu cầu này, vui lòng thử lại",
 } as const;
 
 export type OpenRouterOpts = {
@@ -39,9 +43,9 @@ export function mapOpenRouterError(status: number, message: string): UserError {
   if (status === 401) return new UserError(OR_MSG.invalidKey);
   if (status === 402) return new UserError(OR_MSG.noCredit);
   if (status === 403) return new UserError(isModeration(message) ? MSG.blockedScene : OR_MSG.noCredit);
-  if (status === 429 || status >= 500) return new UserError(MSG.busy);
-  if (status === 404) return new UserError(MSG.noModel);
-  return new UserError(MSG.badRequest);
+  if (status === 429 || status >= 500) return new UserError(OR_MSG.busy);
+  if (status === 404) return new UserError(OR_MSG.noModel);
+  return new UserError(OR_MSG.badRequest);
 }
 
 /** Closest duration the model allows to the project's scene length. */
@@ -69,7 +73,7 @@ export async function generateSceneVideoOpenRouter(
     try {
       return await fetchImpl(url, init);
     } catch {
-      throw new UserError(MSG.network);
+      throw new UserError(OR_MSG.network);
     }
   };
   const fail = async (res: Response) => {

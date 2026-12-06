@@ -37,7 +37,7 @@ export async function handleSceneImage(job: Job, ctx: HandlerCtx): Promise<void>
     // A new image invalidates the scene's video.
     await db.scene.update({
       where: { id: scene.id },
-      data: { imageStatus: "done", imageKey: key, imageVia: via === "openrouter" ? "openrouter" : null, videoStatus: "idle", error: null },
+      data: { imageStatus: "done", imageKey: key, imageVia: via === "openrouter" ? "openrouter" : null, videoStatus: "idle", videoVia: null, error: null },
     });
   } catch (err) {
     await db.scene.update({ where: { id: scene.id }, data: { imageStatus: "failed", error: userMessageOf(err) } });

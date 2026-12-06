@@ -90,7 +90,9 @@ export async function generateSceneVideo(
     try {
       return await fetchBytes(filesDownloadUrl(fileId), apiKey);
     } catch (err) {
-      throw mapGoogleError(err);
+      // The clip is already made (and billed): never report this as quota/key/model, which would
+      // make the OpenRouter fallback pay for a second clip.
+      throw new UserError(VIDEO_FAILED, err);
     }
   }
 

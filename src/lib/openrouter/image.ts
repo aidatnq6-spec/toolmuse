@@ -1,7 +1,7 @@
 import { env } from "@/lib/env";
 import { MSG, UserError } from "@/lib/google/errors";
 import { NO_IMAGE } from "@/lib/google/image";
-import { mapOpenRouterError } from "@/lib/openrouter/video";
+import { OR_MSG, mapOpenRouterError } from "@/lib/openrouter/video";
 
 const URL = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -25,7 +25,7 @@ export async function generateImageOpenRouter(
     try {
       return await fetchImpl(url, init);
     } catch {
-      throw new UserError(MSG.network);
+      throw new UserError(OR_MSG.network);
     }
   };
 

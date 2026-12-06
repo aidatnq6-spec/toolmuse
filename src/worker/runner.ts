@@ -2,6 +2,7 @@ import type { Job, JobType } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { KeyError, getUserKey } from "@/lib/apikey";
 import { MSG, UserError } from "@/lib/google/errors";
+import { OR_MSG } from "@/lib/openrouter/video";
 import { enqueue } from "@/lib/jobs/queue";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { env } from "@/lib/env";
@@ -51,6 +52,10 @@ const NOT_RETRYABLE = new Set<string>([
   MSG.noModel,
   "Bạn chưa nhập API key",
   "Cần tạo ảnh cảnh này trước",
+  OR_MSG.noCredit,
+  OR_MSG.invalidKey,
+  OR_MSG.noKey,
+  OR_MSG.noModel,
 ]);
 
 /** Worth another attempt? Overload/network yes; content refusal, bad key, no credit, missing input never. */
