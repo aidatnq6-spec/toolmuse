@@ -2,11 +2,17 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 import { env } from "@/lib/env";
 
-const g = globalThis as unknown as { __musePrisma?: PrismaClient };
+const g = globalThis as unknown as { __musePrisma?: PrismaClient; __musePrismaClass?: unknown };
 
+/**
+ * One client per process, kept on globalThis so `next dev` reloads do not open new pools. After `prisma generate`
+ * the reloaded module brings a new PrismaClient class: the old instance lacks the new models, so it is replaced.
+ */
 function client(): PrismaClient {
-  if (!g.__musePrisma) {
+  if (!g.__musePrisma || g.__musePrismaClass !== PrismaClient) {
+    g.__musePrisma?.$disconnect().catch(() => {});
     g.__musePrisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: env.DATABASE_URL }) });
+    g.__musePrismaClass = PrismaClient;
   }
   return g.__musePrisma;
 }
