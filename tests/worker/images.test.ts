@@ -12,7 +12,8 @@ import { db } from "@/lib/db";
 import { saveUserKey } from "@/lib/apikey";
 import { MSG } from "@/lib/google/errors";
 import { stopQueue } from "@/lib/jobs/queue";
-import { getObject, headObject, imageSetKey, listOlderThan, putObject } from "@/lib/storage";
+import { createKit } from "@/lib/brand/kits";
+import { brandKey, getObject, headObject, imageSetKey, listOlderThan, putObject } from "@/lib/storage";
 import { resetDb } from "../helpers/db";
 import { authedUser } from "../helpers/auth";
 import { startFakeS3 } from "../helpers/s3";
@@ -181,4 +182,76 @@ describe("image_text", () => {
     expect(await headObject(outputKey)).toBeNull();
     expect(await sharp(await getObject(after.outputKey!)).metadata()).toMatchObject({ width: 1080, height: 1080 });
   }, 30_000);
+});
+
+describe("image_gen with a brand kit", () => {
+  const kitInput = { name: "K", primary: "#112233", accent: "#F9B800", text: "#FFFFFF", headingFont: "bundled:montserrat", bodyFont: "bundled:lexend" };
+  const solid = (r: number, g: number, b: number) => sharp({ create: { width: 400, height: 400, channels: 4, background: { r, g, b, alpha: 1 } } }).png().toBuffer();
+
+  async function kitSet(opts: { useLogo?: boolean; ownLogo?: boolean } = {}) {
+    const { user, set } = await seedSet({ purpose: "post", aspectRatio: "1:1", withText: false });
+    const kit = await createKit(user.id, kitInput);
+    const logoKey = brandKey(user.id, "logo/k.png");
+    await putObject(logoKey, await solid(255, 0, 0), "image/png");
+    await db.brandKit.update({ where: { id: kit.id }, data: { logoKey } });
+    await db.imageSet.update({ where: { id: set.id }, data: { brandKitId: kit.id, useLogo: opts.useLogo ?? true } });
+    if (opts.ownLogo) {
+      const storageKey = imageSetKey(user.id, set.id, "ref/logo-0.png");
+      await putObject(storageKey, await solid(0, 0, 255), "image/png");
+      await db.imageSetAsset.create({ data: { setId: set.id, kind: "logo", storageKey, mime: "image/png", order: 0 } });
+    }
+    const image = await seedImage(set.id);
+    generateContent.mockResolvedValue(await imageRes());
+    return { user, set, image };
+  }
+
+  /** Mean [r, g, b] of the top-right corner of the stored result. */
+  async function corner(key: string) {
+    const { data } = await sharp(await getObject(key)).extract({ left: 880, top: 40, width: 100, height: 100 }).removeAlpha().resize(1, 1).raw().toBuffer({ resolveWithObject: true });
+    return [data[0], data[1], data[2]];
+  }
+
+  it("adds the kit logo, so a text-less set still gets an overlaid result", async () => {
+    const { user, set, image } = await kitSet();
+    expect(await runJob((await job(user.id, "image_gen", set.id, image.id)).id)).toBe("done");
+    const after = await db.generatedImage.findUniqueOrThrow({ where: { id: image.id } });
+    expect(after.outputKey).not.toBe(after.baseKey);
+    const [r, , b] = await corner(after.outputKey!);
+    expect(r).toBeGreaterThan(b + 80);
+  }, 60_000);
+
+  it("leaves the kit logo off when useLogo is false", async () => {
+    const { user, set, image } = await kitSet({ useLogo: false });
+    expect(await runJob((await job(user.id, "image_gen", set.id, image.id)).id)).toBe("done");
+    const after = await db.generatedImage.findUniqueOrThrow({ where: { id: image.id } });
+    expect(after.outputKey).toBe(after.baseKey);
+  }, 60_000);
+
+  it("the set's own logo wins over the kit logo", async () => {
+    const { user, set, image } = await kitSet({ ownLogo: true });
+    expect(await runJob((await job(user.id, "image_gen", set.id, image.id)).id)).toBe("done");
+    const after = await db.generatedImage.findUniqueOrThrow({ where: { id: image.id } });
+    const [r, , b] = await corner(after.outputKey!);
+    expect(b).toBeGreaterThan(r + 80);
+  }, 60_000);
+
+  it("still makes the image when the kit was deleted", async () => {
+    const { user, set, image } = await kitSet();
+    await db.brandKit.deleteMany({});
+    expect(await runJob((await job(user.id, "image_gen", set.id, image.id)).id)).toBe("done");
+    expect((await db.imageSet.findUniqueOrThrow({ where: { id: set.id } })).brandKitId).toBeNull();
+  }, 60_000);
+
+  it("image_text burns the text and kit logo into the stored drawing", async () => {
+    const { user, set, image } = await kitSet();
+    await db.imageSet.update({ where: { id: set.id }, data: { withText: true } });
+    const baseKey = imageSetKey(user.id, set.id, "base-k.png");
+    await putObject(baseKey, await photo("#336699", 1080, 1080), "image/png");
+    await db.generatedImage.update({ where: { id: image.id }, data: { headline: "Giảm 30%", baseKey, outputKey: baseKey } });
+    expect(await runJob((await job(user.id, "image_text", set.id, image.id)).id)).toBe("done");
+    const after = await db.generatedImage.findUniqueOrThrow({ where: { id: image.id } });
+    expect(after.status).toBe("done");
+    const [r, , b] = await corner(after.outputKey!);
+    expect(r).toBeGreaterThan(b + 80);
+  }, 60_000);
 });

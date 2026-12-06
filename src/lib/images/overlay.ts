@@ -1,8 +1,10 @@
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { FONTS_DIR } from "@/lib/brand/fonts";
+import { hexToAss } from "@/lib/brand/kits";
+import type { BrandLook, FontUse } from "@/lib/brand/look";
+import { FONTS_DIR, textWidth } from "@/lib/brand/fonts";
 import { runFfmpeg } from "@/lib/media/ffmpeg";
 import { SUBTITLE_FONT } from "@/lib/media/subtitles";
 import { IMAGE_SIZE, type ImageAspect, type Purpose, type TextPosition } from "@/lib/images/purposes";
@@ -51,46 +53,77 @@ function balance(text: string, maxChars: number): string[] {
   return greedy;
 }
 
+/** Pixel width of a line at a size, in the font that will draw it. */
+type Measure = (line: string, size: number) => number;
+
+/** Measures with the real font file; null when it cannot be read, so the caller falls back to the CHAR_W estimate. */
+function measurer(use: FontUse, fontsDir: string | undefined): Measure | null {
+  if (!fontsDir) return null;
+  const file = join(fontsDir, use.drawFile);
+  try {
+    textWidth(file, "a", 10);
+  } catch {
+    return null;
+  }
+  return (line, size) => {
+    try {
+      return textWidth(file, line, size);
+    } catch {
+      return line.length * size * CHAR_W;
+    }
+  };
+}
+
 /** Largest size (shrinking 8% a step) at which the text fits in `maxLines` lines across the usable width. */
-function fit(text: string, startSize: number, usableWidth: number, maxLines: number): { size: number; lines: string[] } {
+function fit(text: string, startSize: number, usableWidth: number, maxLines: number, measure: Measure | null = null): { size: number; lines: string[] } {
   let size = startSize;
   for (;;) {
-    const maxChars = Math.max(4, Math.floor(usableWidth / (size * CHAR_W)));
+    const perChar = measure ? measure(text, size) / Math.max(1, text.length) : size * CHAR_W;
+    const maxChars = Math.max(4, Math.floor(usableWidth / perChar));
     const lines = balance(text, maxChars);
-    const longest = Math.max(...lines.map((l) => l.length));
-    if ((lines.length <= maxLines && longest <= maxChars) || size < 18) return { size: Math.round(size), lines };
+    const fits = measure ? Math.max(...lines.map((l) => measure(l, size))) <= usableWidth : Math.max(...lines.map((l) => l.length)) <= maxChars;
+    if ((lines.length <= maxLines && fits) || size < 18) return { size: Math.round(size), lines };
     size *= 0.92;
   }
 }
 
-const style = (name: string, size: number, primary: string, outline: string, back: string, border: number, outlinePx: number, align: number, marginH: number, marginV: number) =>
-  `Style: ${name},${SUBTITLE_FONT},${size},${primary},${primary},${outline},${back},-1,0,0,0,100,100,0,0,${border},${outlinePx},0,${align},${marginH},${marginH},${marginV},1`;
+const style = (name: string, font: string, size: number, primary: string, outline: string, back: string, border: number, outlinePx: number, align: number, marginH: number, marginV: number) =>
+  `Style: ${name},${font},${size},${primary},${primary},${outline},${back},-1,0,0,0,100,100,0,0,${border},${outlinePx},0,${align},${marginH},${marginH},${marginV},1`;
 
 /** ASS for one still image: the headline (and an ad's CTA box at the bottom). */
-export function buildOverlayAss(o: OverlayText, [width, height]: [number, number]): string {
+export function buildOverlayAss(o: OverlayText, [width, height]: [number, number], brand: BrandLook | null = null, fontsDir?: string): string {
   const short = Math.min(width, height);
   const marginH = Math.round(width * MARGIN);
   const usable = width - 2 * marginH;
   const marginV = Math.round(height * MARGIN);
   const look = LOOK[o.purpose];
+  const rgb = (hex: string) => hexToAss(hex).slice(4); // BBGGRR
+  const headFont = brand?.heading.family ?? SUBTITLE_FONT;
+  const bodyFont = brand?.body.family ?? SUBTITLE_FONT;
+  const textColour = brand ? hexToAss(brand.text) : look.primary;
+  // A kit's post box is its primary colour at the same transparency as today's black box.
+  const boxColour = brand && o.purpose === "post" ? `&H70${rgb(brand.primary)}` : look.outline;
+  const backColour = brand && o.purpose === "post" ? boxColour : look.back;
+  const highlight = brand ? String.raw`{\c&H${rgb(brand.accent)}&}` : YELLOW;
   const styles: string[] = [];
   const events: string[] = [];
   const end = "0:00:10.00";
 
   const headline = o.headline ? escapeAss(o.headline) : "";
   if (headline) {
-    const { size, lines } = fit(headline, short * look.size, usable, look.lines);
+    const { size, lines } = fit(headline, short * look.size, usable, look.lines, brand ? measurer(brand.heading, fontsDir) : null);
     const outlinePx = Math.max(2, Math.round(size * look.outlinePx));
-    styles.push(style("Headline", size, look.primary, look.outline, look.back, look.border, outlinePx, ALIGN[o.position], marginH, marginV));
-    const text = lines.map((l, i) => (o.purpose === "thumbnail" && i === 1 ? `${YELLOW}${l}` : l)).join("\\N");
+    styles.push(style("Headline", headFont, size, textColour, boxColour, backColour, look.border, outlinePx, ALIGN[o.position], marginH, marginV));
+    const text = lines.map((l, i) => (o.purpose === "thumbnail" && i === 1 ? `${highlight}${l}` : l)).join("\\N");
     events.push(`Dialogue: 0,0:00:00.00,${end},Headline,,0,0,0,,${text}`);
   }
 
   const subline = o.purpose === "ad" && o.subline ? escapeAss(o.subline) : "";
   if (subline) {
-    const { size, lines } = fit(subline, short * 0.06, usable, 1);
+    const { size, lines } = fit(subline, short * 0.06, usable, 1, brand ? measurer(brand.body, fontsDir) : null);
     // Opaque orange box (BorderStyle 3 fills with OutlineColour), always at the bottom.
-    styles.push(style("Cta", size, "&H00FFFFFF", "&H00256CF0", "&H00256CF0", 3, Math.round(size * 0.45), 2, marginH, Math.round(marginV * 1.4)));
+    const box = brand ? hexToAss(brand.primary) : "&H00256CF0";
+    styles.push(style("Cta", bodyFont, size, brand ? hexToAss(brand.text) : "&H00FFFFFF", box, box, 3, Math.round(size * 0.45), 2, marginH, Math.round(marginV * 1.4)));
     events.push(`Dialogue: 0,0:00:00.00,${end},Cta,,0,0,0,,${lines.join("\\N")}`);
   }
 
@@ -127,7 +160,7 @@ async function aspectOf(image: Buffer): Promise<ImageAspect> {
  * Final image: `base` cover-cropped to its aspect's exact size, the text burnt in with the bundled fonts
  * (Vietnamese diacritics always right), and the logo top right at ≤ 18% width. PNG.
  */
-export async function renderOverlay(base: Buffer, o: OverlayText & { logo?: Buffer | null; aspect?: ImageAspect }): Promise<Buffer> {
+export async function renderOverlay(base: Buffer, o: OverlayText & { logo?: Buffer | null; aspect?: ImageAspect; look?: BrandLook | null; fontsDir?: string }): Promise<Buffer> {
   const [width, height] = IMAGE_SIZE[o.aspect ?? (await aspectOf(base))];
   const sized = await sharp(base).rotate().resize(width, height, { fit: "cover", position: "attention" }).png().toBuffer();
   const hasText = Boolean(o.headline?.trim() || (o.purpose === "ad" && o.subline?.trim()));
@@ -137,12 +170,17 @@ export async function renderOverlay(base: Buffer, o: OverlayText & { logo?: Buff
   const dir = mkdtempSync(join(tmpdir(), "muse-img-"));
   try {
     cpSync(FONTS_DIR, join(dir, "fonts"), { recursive: true });
+    if (o.look && o.fontsDir && existsSync(o.fontsDir)) {
+      for (const file of new Set([...o.look.heading.files, ...o.look.body.files])) {
+        if (existsSync(join(o.fontsDir, file))) cpSync(join(o.fontsDir, file), join(dir, "fonts", file));
+      }
+    }
     writeFileSync(join(dir, "base.png"), sized);
     const inputs = ["-i", "base.png"];
     const chain: string[] = [];
     let last = "0:v";
     if (hasText) {
-      writeFileSync(join(dir, "text.ass"), buildOverlayAss(o, [width, height]));
+      writeFileSync(join(dir, "text.ass"), buildOverlayAss(o, [width, height], o.look ?? null, o.fontsDir));
       chain.push(`[${last}]ass=text.ass:fontsdir=fonts[t]`);
       last = "t";
     }

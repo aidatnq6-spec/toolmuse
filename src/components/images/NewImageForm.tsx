@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon, type IconName } from "@/components/icons";
 import { Button, ErrorText, Segmented, api, inputClass } from "@/components/ui";
@@ -14,6 +14,8 @@ const UPLOADS: { kind: Kind; label: string; max: number; accept: string }[] = [
   { kind: "logo", label: "Logo (PNG)", max: 1, accept: "image/png" },
 ];
 
+type KitChoice = { id: string; name: string; isDefault: boolean; logoUrl: string | null };
+
 /** "Tạo Ảnh": pick what the images are for, describe them, add photos; Muse makes 3–5 different images. */
 export function NewImageForm() {
   const router = useRouter();
@@ -24,8 +26,23 @@ export function NewImageForm() {
   const [withText, setWithText] = useState(PURPOSES.post.text);
   const [position, setPosition] = useState<TextPosition>(PURPOSES.post.position);
   const [files, setFiles] = useState<Record<Kind, File[]>>({ product: [], character: [], logo: [] });
+  const [kits, setKits] = useState<KitChoice[]>([]);
+  const [kitId, setKitId] = useState<string>(""); // "" = no kit
+  const [useLogo, setUseLogo] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    api<{ kits: KitChoice[] }>("/api/brand/kits")
+      .then(({ kits: list }) => {
+        setKits(list);
+        setKitId(list.find((k) => k.isDefault)?.id ?? "");
+      })
+      .catch(() => {}); // the kit is optional; the form works without it
+  }, []);
+
+  const kitHasLogo = Boolean(kits.find((k) => k.id === kitId)?.logoUrl);
+  const showUseLogo = files.logo.length > 0 || kitHasLogo;
 
   const pick = (p: Purpose) => {
     setPurpose(p);
@@ -39,7 +56,7 @@ export function NewImageForm() {
     setError(undefined);
     try {
       const body = new FormData();
-      body.set("data", JSON.stringify({ purpose, prompt, aspectRatio: aspect, count, withText, textPosition: position }));
+      body.set("data", JSON.stringify({ purpose, prompt, aspectRatio: aspect, count, withText, textPosition: position, brandKitId: kitId || null, useLogo }));
       for (const u of UPLOADS) for (const f of files[u.kind]) body.append(u.kind, f);
       const { id } = await api<{ id: string }>("/api/image-sets", { method: "POST", body });
       router.push(`/anh/${id}`);
@@ -146,6 +163,28 @@ export function NewImageForm() {
             </div>
           ))}
         </div>
+
+        {kits.length > 0 && (
+          <div className="flex flex-wrap items-end gap-4 text-sm">
+            <label className="flex flex-col gap-1.5">
+              <span className="font-medium">Thương hiệu</span>
+              <select className={inputClass} value={kitId} onChange={(e) => setKitId(e.target.value)}>
+                <option value="">Không dùng thương hiệu</option>
+                {kits.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {showUseLogo && (
+              <label className="flex items-center gap-2 pb-2">
+                <input type="checkbox" checked={useLogo} onChange={(e) => setUseLogo(e.target.checked)} />
+                <span>Gắn logo</span>
+              </label>
+            )}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-end gap-3">
           <ErrorText>{error}</ErrorText>

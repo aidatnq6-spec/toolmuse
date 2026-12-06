@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { brandError } from "@/lib/brand/respond";
+import { resolveKitChoice } from "@/lib/brand/kits";
 import { db } from "@/lib/db";
 import { jsonError, requireApiKey, withUser } from "@/lib/http";
 import { enqueue } from "@/lib/jobs/queue";
@@ -14,6 +16,9 @@ const Data = z.object({
   count: z.number().int().min(3, "Số ảnh từ 3 đến 5").max(5, "Số ảnh từ 3 đến 5"),
   withText: z.boolean(),
   textPosition: z.enum(["tren", "giua", "duoi"], { message: "Vị trí chữ không hợp lệ" }),
+  /** Absent = the default kit, null = none. */
+  brandKitId: z.string().nullable().optional(),
+  useLogo: z.boolean().default(true),
 });
 
 const KINDS = ["character", "product", "logo"] as const;
@@ -41,6 +46,13 @@ export const POST = (req: Request) =>
     const data = parsed.data;
     if (!PURPOSES[data.purpose].aspects.includes(data.aspectRatio as ImageAspect)) return jsonError("Khổ ảnh không hợp với loại ảnh này", 400);
 
+    let brandKitId: string | null;
+    try {
+      brandKitId = await resolveKitChoice(user.id, data.brandKitId);
+    } catch (e) {
+      return brandError(e);
+    }
+
     // Check and shrink every photo before anything is stored.
     const files: { kind: Kind; body: Buffer; mime: string; order: number }[] = [];
     for (const kind of KINDS) {
@@ -56,7 +68,7 @@ export const POST = (req: Request) =>
     }
 
     const set = await db.imageSet.create({
-      data: { userId: user.id, purpose: data.purpose, prompt: data.prompt, aspectRatio: data.aspectRatio, count: data.count, withText: data.withText, textPosition: data.textPosition },
+      data: { userId: user.id, purpose: data.purpose, prompt: data.prompt, aspectRatio: data.aspectRatio, count: data.count, withText: data.withText, textPosition: data.textPosition, brandKitId, useLogo: data.useLogo },
     });
     const stored: string[] = [];
     try {
