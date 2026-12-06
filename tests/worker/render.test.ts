@@ -27,8 +27,13 @@ afterAll(() => stop());
 beforeEach(async () => {
   await resetDb();
   generateContent.mockReset();
-  generateContent.mockResolvedValue({ text: JSON.stringify({ caption: "Dê nỉ xinh lắm nha", hashtags: ["tet", "#Tet", "trang tri tet"] }) });
+  generateContent.mockImplementation(async (req: { contents: string }) => ({
+    text: isCaption(req) ? JSON.stringify({ caption: "Dê nỉ xinh lắm nha", hashtags: ["tet", "#Tet", "trang tri tet"] }) : JSON.stringify([["lời"]]),
+  }));
 });
+
+/** The render makes two Gemini calls: keytext first, then the caption. */
+const isCaption = (req: { contents: string }) => req.contents.includes("Lời thoại video");
 
 async function projectWithVideos(n: number) {
   const { user, project } = await seedProject({ sceneCount: n });
@@ -71,7 +76,8 @@ describe("handleRender", () => {
   it("writes the caption before the render is marked done, so the UI never sees done without it", async () => {
     const { user, project } = await projectWithVideos(1);
     const statusDuringCaption: string[] = [];
-    generateContent.mockImplementation(async () => {
+    generateContent.mockImplementation(async (req: { contents: string }) => {
+      if (!isCaption(req)) return { text: "[]" };
       statusDuringCaption.push((await db.render.findFirstOrThrow()).status);
       return { text: JSON.stringify({ caption: "Xinh", hashtags: ["tet"] }) };
     });
@@ -111,6 +117,34 @@ describe("handleRender", () => {
     const info = await probe(out);
     expect(info.duration).toBeGreaterThan(2 + 2.5 - 0.3);
     expect(info.duration).toBeLessThan(2 + 2.5 + 0.3);
+  }, 120_000);
+
+  it("asks Gemini for keytext once and still renders, with a transition, when that call fails", async () => {
+    const { user, project } = await projectWithVideos(2);
+    generateContent.mockImplementation(async (req: { contents: string }) => {
+      if (!isCaption(req)) throw Object.assign(new Error("x"), { status: 500 });
+      return { text: JSON.stringify({ caption: "c", hashtags: [] }) };
+    });
+    await db.render.create({ data: { projectId: project.id, settings: { subtitles: false, keytext: true, transition: "hoa_mo" } } });
+    const job = await db.job.create({ data: { userId: user.id, projectId: project.id, type: "render" } });
+    await handleRender(job, { apiKey: "k" });
+    const render = await db.render.findFirstOrThrow();
+    expect(render.status).toBe("done");
+    expect(generateContent.mock.calls.filter(([req]) => !isCaption(req))).toHaveLength(1);
+    const out = join(dir, "kt.mp4");
+    (await import("node:fs")).writeFileSync(out, await getObject(render.outputKey!));
+    const d = (await probe(out)).duration;
+    expect(d).toBeGreaterThan(3.6 - 0.15);
+    expect(d).toBeLessThan(3.6 + 0.15);
+  }, 120_000);
+
+  it("does not call Gemini for keytext when keytext is off", async () => {
+    const { user, project } = await projectWithVideos(1);
+    await db.render.create({ data: { projectId: project.id, settings: { keytext: false } } });
+    const job = await db.job.create({ data: { userId: user.id, projectId: project.id, type: "render" } });
+    await handleRender(job, { apiKey: "k" });
+    expect(generateContent).toHaveBeenCalledTimes(1);
+    expect(isCaption(generateContent.mock.calls[0][0])).toBe(true);
   }, 120_000);
 
   it("fails with a clear message when a scene has no video", async () => {

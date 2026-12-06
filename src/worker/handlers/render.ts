@@ -7,7 +7,8 @@ import { env } from "@/lib/env";
 import { UserError } from "@/lib/google/errors";
 import { captionRender } from "@/lib/google/caption";
 import { googleClient } from "@/lib/google/client";
-import { detectSpeechBounds, mergeScenes, probe, type SpeechBounds } from "@/lib/media/ffmpeg";
+import { detectSpeechBounds, mergeScenes, probe, sceneStarts, transitionSeconds, type SpeechBounds } from "@/lib/media/ffmpeg";
+import { pickKeytexts } from "@/lib/media/keytext";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { getObject, projectKey, putObject } from "@/lib/storage";
@@ -76,10 +77,20 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
     const logoPath = settings.logoAssetId ? await assetPath({ id: settings.logoAssetId, kind: "logo" }, "logo.png") : undefined;
     const ctaImage = settings.ctaEnd ? await assetPath({ kind: "product" }, "cta.jpg") : undefined;
 
+    // Muted scenes get neither subtitles nor keytext.
+    const dialogues = scenes.map((s) => (s.muteOnMerge ? "" : s.dialogue));
     let assPath: string | undefined;
-    if (settings.subtitles && scenes.some((s) => s.dialogue.trim())) {
+    if ((settings.subtitles || settings.keytext) && dialogues.some((d) => d.trim())) {
+      let keytexts: string[][] = [];
+      if (settings.keytext) {
+        await report(10, "Chọn từ khóa…", true);
+        const ai = env.MEDIA_MODE === "offline" || !ctx.apiKey ? null : googleClient(ctx.apiKey);
+        keytexts = await pickKeytexts(ai, dialogues);
+      }
+      // Transitions overlap neighbouring scenes, so subtitles follow the merged timeline.
+      const starts = sceneStarts(durations, transitionSeconds(settings.transition, durations));
+      const subScenes = dialogues.map((dialogue, i) => ({ dialogue, durationSec: durations[i], start: starts[i], keytexts: keytexts[i] }));
       assPath = join(dir, "subs.ass");
-      const subScenes = scenes.map((s, i) => ({ dialogue: s.muteOnMerge ? "" : s.dialogue, durationSec: durations[i] }));
       writeFileSync(assPath, buildAss(subScenes, settings, aspect), "utf8");
     }
 
