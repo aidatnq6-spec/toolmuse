@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter, ctaLayout, measureLoudness } from "@/lib/media/ffmpeg";
+import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter, ctaLayout, measureLoudness, transitionSeconds, sceneStarts } from "@/lib/media/ffmpeg";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
 
 const dir = mkdtempSync(join(tmpdir(), "muse-ff-"));
@@ -117,6 +117,46 @@ describe("merge v2", () => {
     expect(info.duration).toBeLessThan((1.2 + 2) / 1.15 + 2.5 + 0.25);
     expect(progress.length).toBeGreaterThan(0);
     expect(Math.max(...progress)).toBeGreaterThanOrEqual(95);
+  }, 120_000);
+});
+
+describe("transitions", () => {
+  it("computes transition length and clamps it for short scenes", () => {
+    expect(transitionSeconds("cat", [2, 2])).toBe(0);
+    expect(transitionSeconds("hoa_mo", [2])).toBe(0);
+    expect(transitionSeconds("hoa_mo", [2, 2])).toBe(0.4);
+    expect(transitionSeconds("chop", [2, 2])).toBe(0.3);
+    expect(transitionSeconds("luot", [0.6, 2])).toBeCloseTo(0.2);
+  });
+
+  it("places scenes overlapping by the transition", () => {
+    expect(sceneStarts([2, 3, 1], 0.4).map((x) => +x.toFixed(3))).toEqual([0, 1.6, 4.2]);
+    expect(sceneStarts([2, 3], 0)).toEqual([0, 2]);
+  });
+
+  for (const transition of ["hoa_mo", "luot", "chop"] as const)
+    it(`merges with ${transition} and shortens by one transition per join`, async () => {
+      const out = p(`tr-${transition}.mp4`);
+      await mergeScenes({ clips: [p("a.mp4"), p("b.mp4")], settings: { ...settings, transition }, out });
+      const t = transitionSeconds(transition, [2, 2]);
+      const info = await probe(out);
+      expect(info.duration).toBeGreaterThan(4 - t - 0.15);
+      expect(info.duration).toBeLessThan(4 - t + 0.15);
+      expect(info.hasAudio).toBe(true);
+    }, 120_000);
+
+  it("works with a very short trimmed scene, speed-up and the CTA card", async () => {
+    await mergeScenes({
+      clips: [p("speech.mp4"), p("b.mp4")],
+      trim: [{ start: 0.8, end: 1.3 }, null],
+      cta: { imagePath: p("product.png"), text: "Mua ngay" },
+      settings: RenderSettingsSchema.parse({ transition: "hoa_mo", speed: 1.25 }),
+      out: p("tr-short.mp4"),
+    });
+    const t = transitionSeconds("hoa_mo", [0.5, 2]);
+    const d = (await probe(p("tr-short.mp4"))).duration;
+    expect(d).toBeGreaterThan((0.5 + 2 - t) / 1.25 + 2.5 - 0.25);
+    expect(d).toBeLessThan((0.5 + 2 - t) / 1.25 + 2.5 + 0.25);
   }, 120_000);
 });
 

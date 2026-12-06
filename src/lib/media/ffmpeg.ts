@@ -71,7 +71,27 @@ export type MergeInput = {
 };
 
 export const CTA_SECONDS = 2.5;
-export const LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000";
+const XFADE = { hoa_mo: "fade", luot: "slideleft", chop: "fadewhite" } as const;
+
+/** Overlap between scenes for a transition: 0 for a hard cut or one scene; never more than a third of the shortest scene. */
+export function transitionSeconds(transition: RenderSettings["transition"], durations: number[]): number {
+  if (transition === "cat" || durations.length < 2) return 0;
+  const base = transition === "chop" ? 0.3 : 0.4;
+  return Math.min(base, Math.min(...durations) / 3);
+}
+
+/** Start of each scene on the merged timeline (before speed-up) when neighbours overlap by `t` seconds. */
+export function sceneStarts(durations: number[], t: number): number[] {
+  const starts: number[] = [];
+  let at = 0;
+  for (const d of durations) {
+    starts.push(at);
+    at += d - t;
+  }
+  return starts;
+}
+
+export const LOUDNORM ="loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000";
 
 /** Integrated loudness (LUFS) of a file's audio, measured with ebur128. */
 export async function measureLoudness(path: string): Promise<number> {
@@ -146,7 +166,24 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
     else parts.push(silence(d, `a${i}`));
     concatInputs.push(`[v${i}][a${i}]`);
   });
-  parts.push(`${concatInputs.join("")}concat=n=${clips.length}:v=1:a=1[vc][ac]`);
+  const durations = infos.map((info, i) => Math.max(0.1, (trim[i]?.end ?? info.duration) - (trim[i]?.start ?? 0)));
+  const t = transitionSeconds(settings.transition, durations);
+  if (t === 0) parts.push(`${concatInputs.join("")}concat=n=${clips.length}:v=1:a=1[vc][ac]`);
+  else {
+    const starts = sceneStarts(durations, t);
+    let pv = "[v0]";
+    let pa = "[a0]";
+    for (let i = 1; i < clips.length; i++) {
+      const last = i === clips.length - 1;
+      const nv = last ? "[vc]" : `[xv${i}]`;
+      const na = last ? "[ac]" : `[xa${i}]`;
+      parts.push(`${pv}[v${i}]xfade=transition=${XFADE[settings.transition]}:duration=${t.toFixed(3)}:offset=${starts[i].toFixed(3)}${nv}`);
+      parts.push(`${pa}[a${i}]acrossfade=d=${t.toFixed(3)}${na}`);
+      pv = nv;
+      pa = na;
+    }
+    sceneSeconds -= (clips.length - 1) * t;
+  }
   parts.push(`[vc]${videoFilterChain(settings, !!assPath)}[vs]`);
   parts.push(`[ac]${settings.speed !== 1 ? `atempo=${settings.speed}` : "anull"}[as]`);
 
