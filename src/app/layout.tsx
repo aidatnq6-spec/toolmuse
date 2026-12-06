@@ -17,8 +17,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="vi" className={beVietnam.variable}>
-      <body className="antialiased">{children}</body>
+    // Tiện ích trình duyệt (vd. ColorZilla thêm cz-shortcut-listen) sửa thuộc tính html/body
+    // trước khi React hydrate; chỉ bỏ cảnh báo thuộc tính ở đúng hai thẻ này.
+    <html lang="vi" className={beVietnam.variable} suppressHydrationWarning>
+      <body className="antialiased" suppressHydrationWarning>
+        {children}
+      </body>
     </html>
   );
 }
