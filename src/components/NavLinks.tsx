@@ -5,8 +5,10 @@ import { Icon, type IconName } from "@/components/icons";
 
 const LINKS: { href: string; label: string; icon: IconName; admin?: true }[] = [
   { href: "/tao-video", label: "Tạo Video", icon: "plus" },
+  { href: "/tao-anh", label: "Tạo Ảnh", icon: "plus" },
   { href: "/du-an", label: "Dự án", icon: "grid" },
   { href: "/video", label: "Video", icon: "play" },
+  { href: "/anh", label: "Ảnh", icon: "image" },
   { href: "/quan-tri/van-phong", label: "Văn phòng 3D", icon: "office", admin: true },
   { href: "/quan-tri/mau-dung", label: "Mẫu dựng", icon: "grid", admin: true },
   { href: "/quan-tri/thue-bao", label: "Thuê bao", icon: "tune", admin: true },

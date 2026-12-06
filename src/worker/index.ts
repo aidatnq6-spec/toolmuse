@@ -2,7 +2,7 @@ import "dotenv/config";
 import { getBoss, JOB_TYPES, queueName, send, stopQueue, type QueueMessage } from "@/lib/jobs/queue";
 import { runJob } from "@/worker/runner";
 import { failOverdueMcpBuilds, recoverInterruptedJobs } from "@/worker/recovery";
-import { cleanupIncoming, cleanupOldMedia } from "@/worker/handlers/cleanup";
+import { cleanupIncoming, cleanupOldImageSets, cleanupOldMedia } from "@/worker/handlers/cleanup";
 import { pollSepay, sepayClient } from "@/lib/billing/sepay";
 import { env } from "@/lib/env";
 import "@/worker/registry";
@@ -34,6 +34,7 @@ async function main() {
   await boss.schedule("muse.cleanup", "0 3 * * *", null, { tz: "Asia/Ho_Chi_Minh" });
   await boss.work("muse.cleanup", async () => {
     await cleanupOldMedia(new Date());
+    await cleanupOldImageSets(new Date());
     await cleanupIncoming(new Date());
   });
   if (env.SEPAY_API_TOKEN && env.BANK_ACCOUNT) {

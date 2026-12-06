@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
-import { cleanupIncoming, cleanupOldMedia, daysLeftLabel, RETENTION_DAYS } from "@/worker/handlers/cleanup";
+import { cleanupIncoming, cleanupOldImageSets, cleanupOldMedia, daysLeftLabel, RETENTION_DAYS } from "@/worker/handlers/cleanup";
 import { db } from "@/lib/db";
-import { getObject, headObject, putObject, projectKey } from "@/lib/storage";
+import { getObject, headObject, imageSetKey, putObject, projectKey } from "@/lib/storage";
+import { authedUser } from "../helpers/auth";
 import { resetDb } from "../helpers/db";
 import { startFakeS3 } from "../helpers/s3";
 import { seedProject, seedScenes } from "../helpers/fixtures";
@@ -47,6 +48,28 @@ describe("cleanupOldMedia", () => {
     await cleanupOldMedia(new Date());
     expect((await getObject(img)).toString()).toBe("i");
     expect((await getObject(out)).toString()).toBe("v");
+  });
+});
+
+describe("cleanupOldImageSets", () => {
+  async function setAged(days: number, email: string) {
+    const { user } = await authedUser(email);
+    const set = await db.imageSet.create({ data: { userId: user.id, purpose: "post", prompt: "p", aspectRatio: "4:5", count: 3, withText: false } });
+    const key = imageSetKey(user.id, set.id, "images/0/base.png");
+    await putObject(key, Buffer.from("i"), "image/png");
+    await db.generatedImage.create({ data: { setId: set.id, index: 0, idea: "ý", status: "done", baseKey: key, outputKey: key } });
+    await db.$executeRaw`UPDATE "ImageSet" SET "updatedAt" = ${new Date(Date.now() - days * DAY)} WHERE id = ${set.id}`;
+    return { set, key };
+  }
+
+  it(`deletes image sets untouched for more than ${RETENTION_DAYS} days, files and rows`, async () => {
+    const old = await setAged(31, "old@b.vn");
+    const recent = await setAged(5, "new@b.vn");
+    expect(await cleanupOldImageSets(new Date())).toBe(1);
+    expect(await headObject(old.key)).toBeNull();
+    expect(await db.imageSet.findUnique({ where: { id: old.set.id } })).toBeNull();
+    expect(await headObject(recent.key)).not.toBeNull();
+    expect(await db.generatedImage.count({ where: { setId: recent.set.id } })).toBe(1);
   });
 });
 

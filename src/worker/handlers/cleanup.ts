@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { deleteObject, listOlderThan } from "@/lib/storage";
+import { deleteObject, imageSetKey, listOlderThan } from "@/lib/storage";
 
 export const RETENTION_DAYS = 30;
 const DAY = 86_400_000;
@@ -45,6 +45,18 @@ export async function cleanupOldMedia(now: Date): Promise<{ deleted: number }> {
   }
   if (deleted) console.log(`[cleanup] deleted ${deleted} objects from ${projects.length} projects`);
   return { deleted };
+}
+
+/** Deletes "Tạo Ảnh" sets (files and rows) not touched for RETENTION_DAYS. Returns how many sets went. */
+export async function cleanupOldImageSets(now: Date): Promise<number> {
+  const cutoff = new Date(now.getTime() - RETENTION_DAYS * DAY);
+  const sets = await db.imageSet.findMany({ where: { updatedAt: { lt: cutoff } }, select: { id: true, userId: true } });
+  for (const s of sets) {
+    for (const key of await listOlderThan(imageSetKey(s.userId, s.id, ""), now)) await deleteObject(key);
+    await db.imageSet.deleteMany({ where: { id: s.id, updatedAt: { lt: cutoff } } });
+  }
+  if (sets.length) console.log(`[cleanup] deleted ${sets.length} old image sets`);
+  return sets.length;
 }
 
 /** Deletes template zips uploaded but never confirmed (abandoned or failed uploads) once they are a day old. */
