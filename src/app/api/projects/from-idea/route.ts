@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { resolveKitChoice } from "@/lib/brand/kits";
+import { brandError } from "@/lib/brand/respond";
 import { youtubeUrl } from "@/lib/google/reference";
 import { jsonError, requireApiKey, withUser } from "@/lib/http";
 import { enqueue } from "@/lib/jobs/queue";
@@ -20,6 +22,7 @@ const Body = z.object({
   sceneCount: z.number().int().min(1).max(12).default(4),
   aspectRatio: z.enum(["9:16", "16:9"]).default("9:16"),
   dialogue: z.boolean().default(false),
+  brandKitId: z.string().nullable().optional(),
 });
 
 /** JSON, or a form with the same JSON in `data` plus a sample `video` file. */
@@ -60,8 +63,15 @@ export const POST = (req: Request) =>
     const noKey = await requireApiKey(user.id);
     if (noKey) return noKey;
 
+    let brandKitId: string | null;
+    try {
+      brandKitId = await resolveKitChoice(user.id, input.brandKitId);
+    } catch (e) {
+      return brandError(e);
+    }
+
     const project = await db.project.create({
-      data: { userId: user.id, title: projectTitle(input), config: ideaConfig(input), status: "scripting" },
+      data: { userId: user.id, title: projectTitle(input), config: ideaConfig(input), status: "scripting", brandKitId },
     });
     const storageKey = projectKey(user.id, project.id, `reference/${randomUUID()}.mp4`);
     try {

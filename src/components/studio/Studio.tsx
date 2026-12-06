@@ -7,6 +7,7 @@ import { ProjectTabs } from "@/components/studio/ProjectTabs";
 import { Sidebar } from "@/components/studio/Sidebar";
 import { SceneColumns } from "@/components/studio/SceneColumns";
 import { MergePanel } from "@/components/studio/MergePanel";
+import { BrandPicker } from "@/components/studio/BrandPicker";
 import { Lightbox, type LightboxItem } from "@/components/studio/Lightbox";
 
 export type StudioProps = {
@@ -42,6 +43,7 @@ export function Studio({ initial, sceneSeconds }: { initial: ProjectStatusDTO; s
   return (
     <div className="max-lg:pb-48">
       <ProjectTabs project={{ id, title: data.project.title }} counts={st.counts} />
+      <BrandPicker {...props} />
       {/* flex, not grid: a sticky grid item cannot leave its own row */}
       <div className="flex flex-wrap items-start gap-4">
         <Sidebar
