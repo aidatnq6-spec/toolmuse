@@ -238,7 +238,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
           </Button>
           {latest?.status === "done" && latest.downloadUrl && (
             <span className="text-xs text-muted">
-              Đã lưu trong <a href="/video" className="text-accent underline">Video của tôi</a> (giữ 30 ngày).
+              Đã lưu trong <a href="/ket-qua" className="text-accent underline">Kết quả</a> (giữ 30 ngày).
             </span>
           )}
         </div>

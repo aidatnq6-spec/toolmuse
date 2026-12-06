@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/icons";
+import { navActive } from "@/lib/results";
 
 const LINKS: { href: string; label: string; icon: IconName; admin?: true }[] = [
   { href: "/tao-video", label: "Tạo Video", icon: "plus" },
   { href: "/tao-anh", label: "Tạo Ảnh", icon: "plus" },
   { href: "/du-an", label: "Dự án", icon: "grid" },
-  { href: "/video", label: "Video", icon: "play" },
-  { href: "/anh", label: "Ảnh", icon: "image" },
+  { href: "/ket-qua", label: "Kết quả", icon: "play" },
   { href: "/quan-tri/van-phong", label: "Văn phòng 3D", icon: "office", admin: true },
   { href: "/quan-tri/mau-dung", label: "Mẫu dựng", icon: "grid", admin: true },
   { href: "/quan-tri/thue-bao", label: "Thuê bao", icon: "tune", admin: true },
@@ -24,7 +24,7 @@ export function NavLinks({ admin, attention, review = 0 }: { admin: boolean; att
   return (
     <nav aria-label="Chính" className="flex gap-1 overflow-x-auto bg-nav p-2 lg:sticky lg:top-13 lg:h-[calc(100dvh-3.25rem)] lg:w-51 lg:shrink-0 lg:flex-col lg:py-3.5">
       {LINKS.filter((l) => admin || !l.admin).map((l) => {
-        const active = path === l.href || path.startsWith(`${l.href}/`);
+        const active = navActive(l.href, path);
         const count = l.href === "/du-an" ? attention : l.href === "/quan-tri/thue-bao" ? review : 0;
         return (
           <Link
