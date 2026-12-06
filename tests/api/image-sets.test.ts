@@ -2,6 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import sharp from "sharp";
 import { GET as list, POST as create } from "@/app/api/image-sets/route";
 import { GET as detail, DELETE as remove } from "@/app/api/image-sets/[id]/route";
+import { POST as retryIdeas } from "@/app/api/image-sets/[id]/retry/route";
 import { POST as regenerate } from "@/app/api/images/[imageId]/regenerate/route";
 import { PUT as editText } from "@/app/api/images/[imageId]/text/route";
 import { db } from "@/lib/db";
@@ -137,6 +138,30 @@ describe("image actions", () => {
     expect((await editText(req(cookie, "PUT", { headline: "x".repeat(61), subline: null }), ctx({ imageId: image.id }))).status).toBe(400);
     expect((await editText(req(other.cookie, "PUT", { headline: "ok", subline: null }), ctx({ imageId: image.id }))).status).toBe(404);
     expect((await regenerate(req(other.cookie, "POST"), ctx({ imageId: image.id }))).status).toBe(404);
+  });
+});
+
+describe("failed sets", () => {
+  it("are listed as failed, both when the ideas step failed and when every image failed", async () => {
+    const { user: u, cookie } = await user();
+    const ideasFailed = await db.imageSet.create({ data: { userId: u.id, purpose: "post", prompt: "p", aspectRatio: "4:5", count: 3, withText: false, status: "failed", error: "x" } });
+    const allFailed = await db.imageSet.create({ data: { userId: u.id, purpose: "post", prompt: "p", aspectRatio: "4:5", count: 3, withText: false, status: "done" } });
+    await db.generatedImage.create({ data: { setId: allFailed.id, index: 0, idea: "i", status: "failed", error: "x" } });
+    const working = await db.imageSet.create({ data: { userId: u.id, purpose: "post", prompt: "p", aspectRatio: "4:5", count: 3, withText: false } });
+    const { sets } = await (await list(req(cookie))).json();
+    const state = Object.fromEntries(sets.map((s: { id: string; state: string }) => [s.id, s.state]));
+    expect(state).toEqual({ [ideasFailed.id]: "failed", [allFailed.id]: "failed", [working.id]: "working" });
+  });
+
+  it("can retry the ideas step, only when it failed and only for the owner", async () => {
+    const { user: u, cookie } = await user();
+    const other = await user(true, "c@d.vn");
+    const set = await db.imageSet.create({ data: { userId: u.id, purpose: "post", prompt: "p", aspectRatio: "4:5", count: 3, withText: false, status: "failed", error: "x" } });
+    expect((await retryIdeas(req(other.cookie, "POST"), ctx({ id: set.id }))).status).toBe(404);
+    expect((await retryIdeas(req(cookie, "POST"), ctx({ id: set.id }))).status).toBe(200);
+    expect(await db.imageSet.findUniqueOrThrow({ where: { id: set.id } })).toMatchObject({ status: "queued", error: null });
+    expect(await db.job.count({ where: { type: "image_ideas", imageSetId: set.id } })).toBe(1);
+    expect((await retryIdeas(req(cookie, "POST"), ctx({ id: set.id }))).status).toBe(409);
   });
 });
 

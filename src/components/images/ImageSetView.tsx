@@ -4,6 +4,7 @@ import { Icon } from "@/components/icons";
 import { Button, ErrorText, Segmented, Spinner, api, inputClass, jsonInit } from "@/components/ui";
 import { HEADLINE_MAX, POSITION_LABEL, PURPOSES, SUBLINE_MAX, type TextPosition } from "@/lib/images/purposes";
 import type { ImageDTO, ImageSetDTO } from "@/lib/images/status";
+import { imageCardState } from "@/lib/images/view";
 
 const POSITIONS = (Object.keys(POSITION_LABEL) as TextPosition[]).map((p) => [p, POSITION_LABEL[p]] as const);
 const busy = (s: string) => s === "queued" || s === "running";
@@ -32,7 +33,7 @@ export function ImageSetView({ initial }: { initial: ImageSetDTO }) {
         <h1 className="text-[22px] font-bold">{PURPOSES[set.purpose].label} · {set.aspectRatio}</h1>
         <p className="text-sm text-muted">“{set.prompt.length > 120 ? `${set.prompt.slice(0, 120)}…` : set.prompt}”</p>
       </div>
-      {set.status === "failed" && <ErrorText>{set.error ?? "Không nghĩ được ý tưởng ảnh, vui lòng tạo bộ mới"}</ErrorText>}
+      {set.status === "failed" && <RetryIdeas set={set} onChange={reload} />}
       {busy(set.status) && (
         <p className="flex items-center gap-2 text-sm text-muted">
           <Spinner /> Đang nghĩ {set.count} ý tưởng ảnh khác nhau…
@@ -54,6 +55,7 @@ function ImageCard({ img, set, ratio, onChange }: { img: ImageDTO; set: ImageSet
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const working = busy(img.status);
+  const view = imageCardState(img);
 
   const run = async (path: string, init: RequestInit) => {
     setSending(true);
@@ -71,17 +73,18 @@ function ImageCard({ img, set, ratio, onChange }: { img: ImageDTO; set: ImageSet
   return (
     <li className="panel flex flex-col gap-3 p-3">
       <div className="relative flex w-full items-center justify-center overflow-hidden rounded-lg bg-card-2" style={{ aspectRatio: ratio }}>
-        {img.url && !working ? (
+        {view.picture ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={img.url} alt={`Ảnh ${img.index + 1}`} className="size-full object-contain" />
-        ) : working ? (
+        ) : view.spinner ? (
           <span className="flex items-center gap-2 text-sm text-muted">
-            <Spinner /> {img.status === "queued" ? "Đang chờ…" : "Đang tạo…"}
+            <Spinner /> {view.spinner === "queued" ? "Đang chờ…" : "Đang tạo…"}
           </span>
         ) : (
-          <p className="p-4 text-center text-sm text-danger">{img.error ?? "Lỗi, vui lòng tạo lại"}</p>
+          <p className="p-4 text-center text-sm text-danger">{view.error}</p>
         )}
       </div>
+      {view.picture && view.error && <p className="text-sm text-danger">Lần tạo vừa rồi bị lỗi: {view.error}</p>}
       <div className="flex flex-wrap gap-2">
         {img.downloadUrl && !working && (
           <a href={img.downloadUrl} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-accent-fg">
@@ -125,5 +128,32 @@ function ImageCard({ img, set, ratio, onChange }: { img: ImageDTO; set: ImageSet
       )}
       <ErrorText>{error}</ErrorText>
     </li>
+  );
+}
+
+/** The ideas step failed: say why and offer to write the ideas again with the same photos. */
+function RetryIdeas({ set, onChange }: { set: ImageSetDTO; onChange: () => Promise<void> }) {
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string>();
+  const retry = async () => {
+    setSending(true);
+    setError(undefined);
+    try {
+      await api(`/api/image-sets/${set.id}/retry`, { method: "POST" });
+      await onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl bg-danger-soft p-3">
+      <p className="text-sm text-danger">{set.error ?? "Không nghĩ được ý tưởng ảnh"}</p>
+      <Button variant="secondary" busy={sending} onClick={retry}>
+        Thử lại
+      </Button>
+      <ErrorText>{error}</ErrorText>
+    </div>
   );
 }

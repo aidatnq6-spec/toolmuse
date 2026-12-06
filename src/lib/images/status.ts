@@ -30,7 +30,9 @@ export type ImageSetDTO = {
   images: ImageDTO[];
 };
 
-export type ImageSetSummary = { id: string; purpose: Purpose; prompt: string; createdAt: string; updatedAt: string; coverUrl: string | null; count: number };
+/** working: ideas or some image still being made; failed: nothing can come out without the user acting. */
+export type SetState = "working" | "done" | "failed";
+export type ImageSetSummary = { id: string; purpose: Purpose; prompt: string; createdAt: string; updatedAt: string; coverUrl: string | null; count: number; state: SetState };
 
 /** The set as the "Tạo Ảnh" page polls it, or null when it is not the user's. */
 export async function getImageSet(userId: string, id: string): Promise<ImageSetDTO | null> {
@@ -68,18 +70,29 @@ export async function listImageSets(userId: string): Promise<ImageSetSummary[]> 
   const sets = await db.imageSet.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
-    include: { images: { where: { outputKey: { not: null } }, orderBy: { index: "asc" }, take: 1, select: { outputKey: true } } },
+    include: { images: { orderBy: { index: "asc" }, select: { outputKey: true, status: true } } },
   });
   return Promise.all(
-    sets.map(async (s) => ({
+    sets.map(async (s) => {
+      const cover = s.images.find((i) => i.outputKey)?.outputKey;
+      const busy = (st: string) => st === "queued" || st === "running";
+      const state: SetState =
+        s.status === "failed" || (s.status === "done" && s.images.length > 0 && s.images.every((i) => i.status === "failed"))
+          ? "failed"
+          : busy(s.status) || s.images.some((i) => busy(i.status))
+            ? "working"
+            : "done";
+      return {
       id: s.id,
       purpose: s.purpose,
       prompt: s.prompt,
       createdAt: s.createdAt.toISOString(),
       updatedAt: s.updatedAt.toISOString(),
-      coverUrl: s.images[0]?.outputKey ? await signedUrl(s.images[0].outputKey) : null,
+      coverUrl: cover ? await signedUrl(cover) : null,
       count: s.count,
-    })),
+      state,
+      };
+    }),
   );
 }
 

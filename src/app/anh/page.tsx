@@ -26,8 +26,12 @@ export default async function MyImagesPage() {
                 {s.coverUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={s.coverUrl} alt="" className="size-full object-contain" />
-                ) : (
+                ) : s.state === "failed" ? (
+                  <span className="text-sm text-danger">Lỗi, mở để thử lại</span>
+                ) : s.state === "working" ? (
                   <span className="text-sm text-muted">Đang tạo…</span>
+                ) : (
+                  <span className="text-sm text-muted">Chưa có ảnh</span>
                 )}
               </Link>
               <div className="text-sm">
