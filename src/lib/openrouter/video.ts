@@ -35,7 +35,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const absolute = (url: string) => (url.startsWith("http") ? url : `${BASE}${url}`);
 
 /** OpenRouter error → user-facing Vietnamese error. Never includes the key or raw provider text. */
-function mapError(status: number, message: string): UserError {
+export function mapOpenRouterError(status: number, message: string): UserError {
   if (status === 401) return new UserError(OR_MSG.invalidKey);
   if (status === 402) return new UserError(OR_MSG.noCredit);
   if (status === 403) return new UserError(isModeration(message) ? MSG.blockedScene : OR_MSG.noCredit);
@@ -74,7 +74,7 @@ export async function generateSceneVideoOpenRouter(
   };
   const fail = async (res: Response) => {
     const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
-    return mapError(res.status, String(body.error?.message ?? ""));
+    return mapOpenRouterError(res.status, String(body.error?.message ?? ""));
   };
 
   const submit = await call(`${BASE}/api/v1/videos`, {

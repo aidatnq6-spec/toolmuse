@@ -15,6 +15,8 @@ const schema = z.object({
   S3_SECRET_ACCESS_KEY: z.string().min(1),
   GEMINI_TEXT_MODEL: z.string().min(1),
   GEMINI_IMAGE_MODEL: z.string().min(1),
+  /** OpenRouter image model used when Google refuses an image (quota, key, credit). */
+  OPENROUTER_IMAGE_MODEL: z.string().min(1).default("google/gemini-2.5-flash-image"),
   /** Gemini Omni video model(s), comma-separated fallbacks. Veo was shut down on the Gemini API on 2026-10-22. */
   VIDEO_MODEL: z.string().min(1),
   GEMINI_TTS_MODEL: z.string().min(1),
