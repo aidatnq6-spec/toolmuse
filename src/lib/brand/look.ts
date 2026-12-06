@@ -17,19 +17,19 @@ export type BrandLook = {
 
 const FALLBACK_ID = "be-vietnam-pro";
 
-function useBundled(f: BundledFont, fontsDir: string): FontUse {
+function pickBundled(f: BundledFont, fontsDir: string): FontUse {
   for (const file of [f.regular, f.bold]) copyFileSync(join(FONTS_DIR, file), join(fontsDir, file));
   return { family: f.family, files: [f.regular, f.bold], drawFile: f.bold };
 }
 
-async function useFont(ref: string, userId: string, fontsDir: string): Promise<FontUse> {
+async function pickFont(ref: string, userId: string, fontsDir: string): Promise<FontUse> {
   const i = ref.indexOf(":");
   const kind = ref.slice(0, i);
   const id = ref.slice(i + 1);
   try {
     if (kind === "bundled") {
       const f = bundledFont(id);
-      if (f) return useBundled(f, fontsDir);
+      if (f) return pickBundled(f, fontsDir);
     } else if (kind === "upload") {
       const font = await db.brandFont.findFirst({ where: { id, userId } });
       if (font) {
@@ -42,7 +42,7 @@ async function useFont(ref: string, userId: string, fontsDir: string): Promise<F
   } catch (e) {
     console.warn(`[brand] font ${ref} failed, using Be Vietnam Pro:`, e instanceof Error ? e.message : e);
   }
-  return useBundled(bundledFont(FALLBACK_ID)!, fontsDir);
+  return pickBundled(bundledFont(FALLBACK_ID)!, fontsDir);
 }
 
 /** Resolve a brand kit into colours, fonts (copied into fontsDir) and logo. Never throws. */
@@ -52,8 +52,8 @@ export async function loadBrandLook(kitId: string | null, userId: string, fontsD
     const kit = await db.brandKit.findFirst({ where: { id: kitId, userId } });
     if (!kit) return null;
     mkdirSync(fontsDir, { recursive: true });
-    const heading = await useFont(kit.headingFont, userId, fontsDir);
-    const body = await useFont(kit.bodyFont, userId, fontsDir);
+    const heading = await pickFont(kit.headingFont, userId, fontsDir);
+    const body = await pickFont(kit.bodyFont, userId, fontsDir);
     let logo: Buffer | null = null;
     if (kit.logoKey) {
       try {
