@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { AI_LABEL_NOTICE, Button, ErrorText, Notice, Segmented, Spinner, StatusBadge, api, inputClass, jsonInit } from "@/components/ui";
 import type { StudioProps } from "@/components/studio/Studio";
 import type { RenderDTO } from "@/lib/project/status";
+import { PLATFORM_LABEL } from "@/lib/publish/platforms";
 
 type Settings = {
   trimSilence: boolean;
@@ -248,7 +249,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
 
 const REVIEW = {
   pending: { label: "Chờ duyệt", cls: "bg-warn-soft text-warn" },
-  approved: { label: "Đã duyệt — sẵn sàng đăng", cls: "bg-ok-soft text-ok" },
+  approved: { label: "Đã duyệt", cls: "bg-ok-soft text-ok" },
   changes_requested: { label: "Cần sửa", cls: "bg-danger-soft text-danger" },
 } as const;
 
@@ -292,12 +293,15 @@ export function ReviewBox({ render, refresh }: { render: RenderDTO; refresh: () 
           />
           <div className="flex gap-2">
             <Button variant="ok" className="flex-1" busy={busy === "approved"} disabled={!!busy} onClick={() => review("approved")}>
-              ✓ Duyệt
+              {render.publishTargets.length ? "✓ Duyệt & đăng" : "✓ Duyệt"}
             </Button>
             <Button variant="secondary" className="flex-1" busy={busy === "changes_requested"} disabled={!!busy || !text.trim()} onClick={() => review("changes_requested")}>
               Yêu cầu sửa
             </Button>
           </div>
+          {render.publishTargets.length > 0 && (
+            <p className="text-[11px] text-muted">Sẽ đăng lên: {render.publishTargets.map((p) => PLATFORM_LABEL[p]).join(", ")}</p>
+          )}
         </>
       ) : (
         <>
@@ -310,7 +314,59 @@ export function ReviewBox({ render, refresh }: { render: RenderDTO; refresh: () 
           </div>
         </>
       )}
+      {render.posts.length > 0 && <PostList posts={render.posts} refresh={refresh} />}
       <ErrorText>{error}</ErrorText>
     </div>
+  );
+}
+
+/** One line per channel: posting, posted (with a link), or failed with "Thử lại". */
+function PostList({ posts, refresh }: { posts: RenderDTO["posts"]; refresh: () => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  async function retry(id: string) {
+    setBusy(id);
+    setError(undefined);
+    try {
+      await api(`/api/posts/${id}/retry`, { method: "POST" });
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <ul className="flex flex-col gap-1 border-t border-border pt-2 text-xs">
+      {posts.map((p) => (
+        <li key={p.id} className="flex items-start justify-between gap-2">
+          <span className="font-medium">{PLATFORM_LABEL[p.platform]}</span>
+          {p.status === "done" ? (
+            <span className="text-right text-ok">
+              {p.visibility === "private" ? "Đã đăng (riêng tư) — vào kênh chuyển công khai" : "Đã đăng"}
+              {p.url && (
+                <>
+                  {" · "}
+                  <a href={p.url} target="_blank" rel="noreferrer" className="text-accent underline">
+                    Mở bài
+                  </a>
+                </>
+              )}
+            </span>
+          ) : p.status === "failed" ? (
+            <span className="text-right text-danger">
+              Lỗi: {p.error}
+              {" · "}
+              <button className="underline hover:text-accent disabled:opacity-40" disabled={busy === p.id} onClick={() => retry(p.id)}>
+                Thử lại
+              </button>
+            </span>
+          ) : (
+            <span className="text-muted">Đang đăng…</span>
+          )}
+        </li>
+      ))}
+      <ErrorText>{error}</ErrorText>
+    </ul>
   );
 }

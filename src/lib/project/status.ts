@@ -1,10 +1,12 @@
-import type { Render } from "@/generated/prisma/client";
+import type { Post, Render } from "@/generated/prisma/client";
+import { PLATFORMS, type Platform } from "@/lib/publish/platforms";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { buildFlowImagePrompt, buildFlowPrompt } from "@/lib/project/flow";
 import { hasProduct, productCtx } from "@/lib/project/product";
 import { speechBudget } from "@/lib/project/speech";
 import { signedUrl } from "@/lib/storage";
+import { getPublishTargets } from "@/lib/publish/settings";
 import { ProjectConfigSchema, estimateVideoCost, upgradeConfig, type ProjectConfig } from "@/lib/project/options";
 
 export type StepStatus = "idle" | "queued" | "running" | "done" | "failed";
@@ -43,8 +45,30 @@ export type RenderDTO = {
   expired: boolean;
   /** Sign-off before posting (only shown once the render is done). */
   review: { status: "pending" | "approved" | "changes_requested"; note: string | null; reviewedAt: string | null };
+  /** One row per channel the render was posted to, in TikTok, Fanpage, YouTube order. */
+  posts: PostDTO[];
+  /** Channels approving this render will post to (empty without Upload-Post set up). */
+  publishTargets: Platform[];
   createdAt: string;
 };
+
+export type PostDTO = {
+  id: string;
+  platform: Platform;
+  status: StepStatus;
+  visibility: "public" | "private" | null;
+  url: string | null;
+  error: string | null;
+};
+
+const postDTO = (p: Post): PostDTO => ({
+  id: p.id,
+  platform: p.platform,
+  status: p.status,
+  visibility: p.visibility === "public" || p.visibility === "private" ? p.visibility : null,
+  url: p.url,
+  error: p.error,
+});
 
 export type ProjectStatusDTO = {
   project: { id: string; title: string; status: string; config: Partial<ProjectConfig>; configValid: boolean; globalStyle: string; /** Name or product photo; per-scene "Có sản phẩm" only matters when true. */ hasProduct: boolean };
@@ -65,7 +89,7 @@ const url = (key: string | null | undefined, name?: string) => (key ? signedUrl(
 const slug = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video";
 
 /** One render as the UI shows it, with short-lived signed URLs (download named after the project). */
-export const renderDTO = async (r: Render, projectTitle: string): Promise<RenderDTO> => ({
+export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: string, publishTargets: Platform[] = []): Promise<RenderDTO> => ({
   id: r.id,
   status: r.status,
   videoUrl: r.status === "done" ? await url(r.outputKey) : undefined,
@@ -77,6 +101,8 @@ export const renderDTO = async (r: Render, projectTitle: string): Promise<Render
   progressText: r.progressText ?? undefined,
   expired: r.status === "done" && !r.outputKey,
   review: { status: r.reviewStatus, note: r.reviewNote, reviewedAt: r.reviewedAt?.toISOString() ?? null },
+  posts: [...(r.posts ?? [])].sort((a, b) => PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform)).map(postDTO),
+  publishTargets,
   createdAt: r.createdAt.toISOString(),
 });
 
@@ -87,11 +113,12 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
     include: {
       assets: { orderBy: [{ kind: "asc" }, { order: "asc" }] },
       scenes: { orderBy: { index: "asc" } },
-      renders: { orderBy: { createdAt: "desc" }, take: 5 },
+      renders: { orderBy: { createdAt: "desc" }, take: 5, include: { posts: true } },
       jobs: { where: { type: "script" }, orderBy: { createdAt: "desc" }, take: 1 },
     },
   });
   if (!project) return null;
+  const targets = getPublishTargets(userId);
   const parsed = ProjectConfigSchema.safeParse(project.config);
   // Upgraded (v1 → v2) so the Studio sidebar starts from the voice the project really uses.
   const config = (upgradeConfig(project.config ?? {}) ?? {}) as Partial<ProjectConfig>;
@@ -122,7 +149,7 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
         error: s.error ?? undefined,
       })),
     ),
-    renders: await Promise.all(project.renders.map((r) => renderDTO(r, project.title))),
+    renders: await Promise.all(project.renders.map(async (r) => renderDTO(r, project.title, await targets))),
     scriptJob: project.jobs[0] ? { status: project.jobs[0].status, error: project.jobs[0].error ?? undefined } : null,
     costEstimate: parsed.success ? estimateVideoCost(parsed.data) : null,
     speechBudget: config.dialogue === false ? null : speechBudget(env.SCENE_SECONDS, config.speechRate ?? 1),
