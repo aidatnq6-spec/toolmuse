@@ -20,6 +20,10 @@ describe("validKeytexts", () => {
     expect(validKeytexts("a b c d e f", ["a b c d", "a", "b", "c"])).toEqual(["a", "b"]);
   });
 
+  it("only matches whole words", () => {
+    expect(validKeytexts("Cảm giác mát lạnh", ["giá", "mát lạnh"])).toEqual(["mát lạnh"]);
+  });
+
   it("drops duplicates and empty strings", () => {
     expect(validKeytexts("Giá 99k thôi", ["99k", "99K", " "])).toEqual(["99k"]);
   });
@@ -28,6 +32,10 @@ describe("validKeytexts", () => {
 describe("ruleKeytext", () => {
   it("prefers a number or price", () => expect(ruleKeytext("Chỉ còn 99k hôm nay thôi")).toEqual(["99k"]));
   it("falls back to the longest word of 4+ letters", () => expect(ruleKeytext("Đẹp tuyệt vời luôn")).toEqual(["tuyệt"]));
+  it("never cuts a unit off a number", () => {
+    expect(ruleKeytext("Túi gạo 5kg ngon lắm")).toEqual(["5kg"]);
+    expect(ruleKeytext("Chỉ 1,5 triệu thôi")).toEqual(["1,5 triệu"]);
+  });
   it("returns nothing for empty dialogue", () => expect(ruleKeytext("")).toEqual([]));
   it("strips trailing punctuation from the word", () => expect(ruleKeytext("Mua liền nhé, siêu rẻ!")).toEqual(["liền"]));
 });

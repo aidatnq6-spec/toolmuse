@@ -145,6 +145,14 @@ describe("transitions", () => {
       expect(info.hasAudio).toBe(true);
     }, 120_000);
 
+  it("keeps every scene when a clip's audio runs longer than its video", async () => {
+    await runFfmpeg(["-y", "-f", "lavfi", "-i", "testsrc=size=720x1280:rate=30:duration=2", "-f", "lavfi", "-i", "sine=frequency=500:duration=2.5", "-pix_fmt", "yuv420p", p("overhang.mp4")]);
+    await mergeScenes({ clips: [p("overhang.mp4"), p("b.mp4")], settings: { ...settings, transition: "hoa_mo" }, out: p("tr-overhang.mp4") });
+    const { stdout } = await import("node:child_process").then((cp) => ({ stdout: cp.execFileSync(process.env.FFPROBE_PATH ?? "ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration", "-of", "csv=p=0", p("tr-overhang.mp4")]).toString() }));
+    // Scene lengths come from the container (2.5 s), so the video must be padded to it: 2.5 + 2 − 0.4
+    expect(Number(stdout)).toBeGreaterThan(4.1 - 0.15);
+  }, 120_000);
+
   it("works with a very short trimmed scene, speed-up and the CTA card", async () => {
     await mergeScenes({
       clips: [p("speech.mp4"), p("b.mp4")],

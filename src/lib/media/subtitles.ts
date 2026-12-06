@@ -143,9 +143,8 @@ export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: A
       // Spoken time is estimated from where the phrase sits in the line, like the subtitle timing.
       const folded = fold(scene.dialogue);
       let freeFrom = start;
-      for (const phrase of scene.keytexts) {
-        const index = folded.indexOf(fold(phrase));
-        if (index < 0) continue;
+      const placed = scene.keytexts.map((phrase) => ({ phrase, index: folded.indexOf(fold(phrase)) })).filter((k) => k.index >= 0);
+      for (const { phrase, index } of placed.sort((a, b) => a.index - b.index)) {
         // A phrase near the end of the line is moved earlier so it still fits in the scene.
         const t0 = Math.max(start, Math.min(start + (scene.durationSec * index) / folded.length, sceneEnd - KEYTEXT_SECONDS));
         const t1 = Math.min(t0 + KEYTEXT_SECONDS, sceneEnd);

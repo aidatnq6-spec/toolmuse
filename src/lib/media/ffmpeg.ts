@@ -72,6 +72,12 @@ export type MergeInput = {
 
 export const CTA_SECONDS = 2.5;
 /** ffmpeg xfade type per "Chuyển cảnh" option; "cat" never reaches xfade (it uses concat). */
+/**
+ * Holds the last frame so a clip's video lasts exactly `d` (its container length may come from longer audio):
+ * xfade drops everything after an input that ends before the transition offset.
+ */
+const pad = (d: string) => `tpad=stop_mode=clone:stop_duration=${d},trim=duration=${d},`;
+
 const XFADE: Record<RenderSettings["transition"], string> = { cat: "fade", hoa_mo: "fade", luot: "slideleft", chop: "fadewhite" };
 
 /** Overlap between scenes for a transition: 0 for a hard cut or one scene; never more than a third of the shortest scene. */
@@ -92,7 +98,7 @@ export function sceneStarts(durations: number[], t: number): number[] {
   return starts;
 }
 
-export const LOUDNORM ="loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000";
+export const LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000";
 
 /** Integrated loudness (LUFS) of a file's audio, measured with ebur128. */
 export async function measureLoudness(path: string): Promise<number> {
@@ -152,13 +158,15 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
   const parts: string[] = [];
   const concatInputs: string[] = [];
   let sceneSeconds = 0;
+  const durations = infos.map((info, i) => Math.max(0.1, (trim[i]?.end ?? info.duration) - (trim[i]?.start ?? 0)));
+  const t = transitionSeconds(settings.transition, durations);
   infos.forEach((info, i) => {
     const s0 = trim[i]?.start ?? 0;
     const s1 = trim[i]?.end ?? info.duration;
     const d = Math.max(0.1, s1 - s0).toFixed(3);
     sceneSeconds += Number(d);
     parts.push(
-      `[${i}:v]trim=start=${s0.toFixed(3)}:end=${s1.toFixed(3)},setpts=PTS-STARTPTS,scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,format=yuv420p[v${i}]`,
+      `[${i}:v]trim=start=${s0.toFixed(3)}:end=${s1.toFixed(3)},setpts=PTS-STARTPTS,scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=30,${t ? pad(d) : ""}format=yuv420p[v${i}]`,
     );
     if (mute[i]) parts.push(silence(d, `a${i}`));
     else if (voiceIndex.has(i)) parts.push(`[${voiceIndex.get(i)}:a]${AFMT},apad,atrim=duration=${d},asetpts=PTS-STARTPTS[a${i}]`);
@@ -167,8 +175,6 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
     else parts.push(silence(d, `a${i}`));
     concatInputs.push(`[v${i}][a${i}]`);
   });
-  const durations = infos.map((info, i) => Math.max(0.1, (trim[i]?.end ?? info.duration) - (trim[i]?.start ?? 0)));
-  const t = transitionSeconds(settings.transition, durations);
   if (t === 0) parts.push(`${concatInputs.join("")}concat=n=${clips.length}:v=1:a=1[vc][ac]`);
   else {
     const starts = sceneStarts(durations, t);

@@ -9,6 +9,18 @@ const MAX_CHARS = 24;
 
 const fold = (s: string) => s.normalize("NFC").toLocaleLowerCase("vi-VN");
 
+const WORD_CHAR = /[\p{L}\d]/u;
+
+/** First index of `key` in `text` that is not part of a longer word ("giá" is not in "cảm giác"). */
+function wholeWordIndex(text: string, key: string): number {
+  for (let i = text.indexOf(key); i >= 0; i = text.indexOf(key, i + 1)) {
+    const before = text[i - 1];
+    const after = text[i + key.length];
+    if ((!before || !WORD_CHAR.test(before)) && (!after || !WORD_CHAR.test(after))) return i;
+  }
+  return -1;
+}
+
 /**
  * Phrases that really occur in the line (case-insensitive), 1–3 words and ≤ 24 characters,
  * returned in the line's own spelling, without duplicates, at most two.
@@ -22,8 +34,8 @@ export function validKeytexts(dialogue: string, phrases: string[]): string[] {
     const phrase = raw.normalize("NFC").replace(/\s+/g, " ").trim();
     if (!phrase || phrase.length > MAX_CHARS || phrase.split(" ").length > MAX_WORDS) continue;
     const key = fold(phrase);
-    const index = folded.indexOf(key);
-    if (index < 0 || seen.has(key)) continue;
+    const index = wholeWordIndex(folded, key);
+    if (index < 0 || seen.has(key) || fold(line.slice(index, index + phrase.length)) !== key) continue;
     seen.add(key);
     out.push(line.slice(index, index + phrase.length));
     if (out.length === MAX_PHRASES) break;
@@ -34,7 +46,7 @@ export function validKeytexts(dialogue: string, phrases: string[]): string[] {
 /** Without AI: a number or price if the line has one, else its longest word of 4+ letters. */
 export function ruleKeytext(dialogue: string): string[] {
   const line = dialogue.normalize("NFC");
-  const number = line.match(/\d[\d.,]*(%|k|đ|triệu|nghìn|ngàn)?/iu)?.[0].replace(/[.,]+$/, "");
+  const number = line.match(/\d[\d.,]*(?:\s(?:triệu|nghìn|ngàn|tỷ)(?!\p{L})|%|\p{L}*)/iu)?.[0].replace(/[.,]+$/, "");
   if (number) return [number];
   let best = "";
   for (const word of line.match(/\p{L}+/gu) ?? []) if (word.length >= 4 && word.length > best.length) best = word;

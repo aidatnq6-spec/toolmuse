@@ -139,6 +139,14 @@ describe("buildAss start times and keytext", () => {
     expect(align("tren")).toBe("2");
   });
 
+  it("shows phrases in spoken order even when given most-important first", () => {
+    const ass = buildAss([{ dialogue: "Áo thun mát mẻ giá chỉ 99k", durationSec: 4, keytexts: ["99k", "Áo thun"] }], s({}));
+    const lines = kt(ass);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("ÁO THUN");
+    expect(lines[1]).toContain("99K");
+  });
+
   it("moves a phrase at the end of the line earlier so it fits in the scene", () => {
     const ass = buildAss([{ dialogue: "Giá chỉ 99k", durationSec: 3, keytexts: ["99k"] }], s({}));
     expect(kt(ass)[0]).toContain("0:00:01.80,0:00:03.00");
