@@ -11,7 +11,7 @@ import { detectSpeechBounds, mergeScenes, probe, type SpeechBounds } from "@/lib
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { getObject, projectKey, putObject } from "@/lib/storage";
-import { registerHandler, type HandlerCtx } from "@/worker/runner";
+import { projectOf, registerHandler, type HandlerCtx } from "@/worker/runner";
 
 export const MISSING_VIDEO = "Còn cảnh chưa có video, hãy tạo video cho tất cả cảnh";
 export const MISSING_VOICE = "Còn cảnh chưa có giọng đọc, hãy tạo lại video cảnh đó";
@@ -30,8 +30,9 @@ function progressWriter(renderId: string) {
 }
 
 export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
+  const projectId = projectOf(job);
   const render = await db.render.findFirstOrThrow({
-    where: { projectId: job.projectId, status: { in: ["queued", "running"] } },
+    where: { projectId: projectId, status: { in: ["queued", "running"] } },
     orderBy: { createdAt: "desc" },
   });
   await db.render.update({ where: { id: render.id }, data: { status: "running", error: null, progress: 0, progressText: "Chuẩn bị…" } });
@@ -39,10 +40,10 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "muse-job-"));
   try {
     const settings = RenderSettingsSchema.parse(render.settings ?? {});
-    const project = await db.project.findUniqueOrThrow({ where: { id: job.projectId } });
+    const project = await db.project.findUniqueOrThrow({ where: { id: projectId } });
     const config = ProjectConfigSchema.safeParse(project.config);
     const aspect = config.success ? config.data.aspectRatio : "9:16";
-    const scenes = await db.scene.findMany({ where: { projectId: job.projectId }, orderBy: { index: "asc" } });
+    const scenes = await db.scene.findMany({ where: { projectId: projectId }, orderBy: { index: "asc" } });
     if (!scenes.length || scenes.some((s) => s.videoStatus !== "done" || !s.videoKey)) throw new UserError(MISSING_VIDEO);
     const tts = env.AUDIO_MODE === "tts";
     if (tts && scenes.some((s) => s.dialogue && !s.audioKey)) throw new UserError(MISSING_VOICE);
@@ -68,7 +69,7 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
     }
 
     const assetPath = async (where: { id?: string; kind: "music" | "logo" | "product" }, name: string) => {
-      const asset = await db.asset.findFirst({ where: { projectId: job.projectId, ...where }, orderBy: { order: "asc" } });
+      const asset = await db.asset.findFirst({ where: { projectId: projectId, ...where }, orderBy: { order: "asc" } });
       return asset ? download(asset.storageKey, name) : undefined;
     };
     const musicPath = settings.musicAssetId ? await assetPath({ id: settings.musicAssetId, kind: "music" }, "music") : undefined;
@@ -98,7 +99,7 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
       onProgress: (pct) => void report(10 + Math.round(pct * 0.8), `Ghép video… ${pct}%`),
     });
     await report(90, "Lưu video…", true);
-    const outputKey = projectKey(job.userId, job.projectId, `renders/${render.id}.mp4`);
+    const outputKey = projectKey(job.userId, projectId, `renders/${render.id}.mp4`);
     await putObject(outputKey, readFileSync(out), "video/mp4");
     await db.render.update({ where: { id: render.id }, data: { outputKey } });
 
@@ -112,11 +113,11 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
 
     await db.$transaction([
       db.render.update({ where: { id: render.id }, data: { status: "done", progress: 100, progressText: "Xong" } }),
-      db.project.update({ where: { id: job.projectId }, data: { status: "done" } }),
+      db.project.update({ where: { id: projectId }, data: { status: "done" } }),
     ]);
   } catch (err) {
     await db.render.update({ where: { id: render.id }, data: { status: "failed", error: userMessageOf(err) } });
-    await db.project.update({ where: { id: job.projectId }, data: { status: "scripted" } });
+    await db.project.update({ where: { id: projectId }, data: { status: "scripted" } });
     throw err;
   } finally {
     rmSync(dir, { recursive: true, force: true });

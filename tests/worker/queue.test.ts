@@ -93,3 +93,10 @@ describe("publish queue", () => {
     expect(queueOptions("publish")).toEqual({ retryLimit: 0, expireInSeconds: 1800 });
   });
 });
+
+describe("image queues", () => {
+  it("has the three image job types; image_gen expires after 10 minutes", () => {
+    for (const t of ["image_ideas", "image_gen", "image_text"] as const) expect(JOB_TYPES).toContain(t);
+    expect(queueOptions("image_gen")).toEqual({ retryLimit: 0, expireInSeconds: 600 });
+  });
+});

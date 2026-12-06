@@ -10,7 +10,7 @@ import { getTemplate } from "@/lib/project/options";
 import { getObject } from "@/lib/storage";
 import { env } from "@/lib/env";
 import { offlineScript } from "@/lib/project/offline";
-import { registerHandler, type HandlerCtx } from "@/worker/runner";
+import { projectOf, registerHandler, type HandlerCtx } from "@/worker/runner";
 import { loadProjectContext, type ProjectContext } from "@/worker/handlers/context";
 
 /** The article's text: pasted, or downloaded from its link (which also gives the project its real title). */
@@ -29,8 +29,9 @@ async function studyReference({ config, referenceKey }: ProjectContext, apiKey: 
 }
 
 export async function handleScript(job: Job, ctx: HandlerCtx): Promise<void> {
+  const projectId = projectOf(job);
   try {
-    const context = await loadProjectContext(job.projectId);
+    const context = await loadProjectContext(projectId);
     const { config, refs, product } = context;
     const article = await readArticle(context);
     const template = getTemplate(config.templateId)!;
@@ -43,13 +44,13 @@ export async function handleScript(job: Job, ctx: HandlerCtx): Promise<void> {
           });
 
     await db.$transaction([
-      db.scene.deleteMany({ where: { projectId: job.projectId } }),
-      db.scene.createMany({ data: scenes.map((s, index) => ({ ...s, index, projectId: job.projectId })) }),
-      db.project.update({ where: { id: job.projectId }, data: { status: "scripted", globalStyle } }),
+      db.scene.deleteMany({ where: { projectId: projectId } }),
+      db.scene.createMany({ data: scenes.map((s, index) => ({ ...s, index, projectId: projectId })) }),
+      db.project.update({ where: { id: projectId }, data: { status: "scripted", globalStyle } }),
     ]);
   } catch (err) {
-    const hasScenes = (await db.scene.count({ where: { projectId: job.projectId } })) > 0;
-    await db.project.update({ where: { id: job.projectId }, data: { status: hasScenes ? "scripted" : "draft" } });
+    const hasScenes = (await db.scene.count({ where: { projectId: projectId } })) > 0;
+    await db.project.update({ where: { id: projectId }, data: { status: hasScenes ? "scripted" : "draft" } });
     throw err;
   }
 }

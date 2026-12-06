@@ -15,6 +15,7 @@ export const PUBLISH_STALE_MS = 35 * 60_000;
 export async function failJobDomain(job: Pick<Job, "type" | "projectId" | "sceneId" | "postId">, message: string): Promise<void> {
   switch (job.type) {
     case "script": {
+      if (!job.projectId) return;
       const hasScenes = (await db.scene.count({ where: { projectId: job.projectId } })) > 0;
       await db.project.updateMany({
         where: { id: job.projectId, status: "scripting" },
@@ -40,6 +41,7 @@ export async function failJobDomain(job: Pick<Job, "type" | "projectId" | "scene
       if (job.sceneId) await db.scene.updateMany({ where: { id: job.sceneId }, data: { error: message } });
       return;
     case "render":
+      if (!job.projectId) return;
       await db.render.updateMany({
         where: { projectId: job.projectId, status: { in: ["queued", "running"] } },
         data: { status: "failed", error: message },
@@ -82,7 +84,7 @@ export async function recoverInterruptedJobs(opts: { runningOlderThanMs: number;
     handled++;
     // A post Upload-Post already accepted may well go live: keep polling it in a new job rather than invite a second post.
     if (job.type === "publish" && job.postId && (await db.post.findUnique({ where: { id: job.postId }, select: { requestId: true } }))?.requestId)
-      await enqueue({ userId: job.userId, projectId: job.projectId, type: "publish", postId: job.postId });
+      await enqueue({ userId: job.userId, projectId: job.projectId ?? undefined, type: "publish", postId: job.postId });
     else await failJobDomain(job, INTERRUPTED);
   }
   if (handled) console.log(`[recovery] failed ${handled} interrupted job(s)`);

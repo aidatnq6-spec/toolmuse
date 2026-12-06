@@ -96,7 +96,7 @@ export type AttentionItem = {
 };
 export type OfficeSnapshot = { generatedAt: string; draftCount: number; attention: AttentionItem[]; rooms: Record<RoomId, OfficeRoom> };
 
-const JOB_ROOM: Record<JobType, RoomId> = { script: "script", scene_image: "image", scene_video: "video", scene_audio: "video", render: "render", publish: "done" };
+const JOB_ROOM: Record<JobType, RoomId> = { script: "script", scene_image: "image", scene_video: "video", scene_audio: "video", render: "render", publish: "done", image_ideas: "image", image_gen: "image", image_text: "image" };
 const WINDOW_DAYS = 30;
 const MAX_PROJECTS = 50;
 
@@ -160,7 +160,7 @@ export async function buildOfficeSnapshot(viewerId: string | null, now = new Dat
     room.working.push({
       jobId: j.id,
       userEmail: maskEmail(j.user.email),
-      projectTitle: j.project.title,
+      projectTitle: j.project?.title ?? "Bộ ảnh",
       sceneIndex: j.scene?.index ?? null,
       startedAt: (j.startedAt ?? j.createdAt).toISOString(),
     });

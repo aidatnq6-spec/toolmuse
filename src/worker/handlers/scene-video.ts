@@ -9,17 +9,18 @@ import { mockSceneVideo } from "@/lib/media/mock";
 import { getUserKey } from "@/lib/apikey";
 import { OR_MSG, generateSceneVideoOpenRouter } from "@/lib/openrouter/video";
 import { deleteObject, getObject, projectKey, putObject } from "@/lib/storage";
-import { registerHandler, type HandlerCtx } from "@/worker/runner";
+import { projectOf, registerHandler, type HandlerCtx } from "@/worker/runner";
 import { loadProjectContext } from "@/worker/handlers/context";
 
 const userMessageOf = (err: unknown) => (err as { userMessage?: string })?.userMessage ?? "Lỗi không xác định, vui lòng thử lại";
 
 export async function handleSceneVideo(job: Job, ctx: HandlerCtx): Promise<void> {
+  const projectId = projectOf(job);
   const scene = await db.scene.findUniqueOrThrow({ where: { id: job.sceneId! } });
   await db.scene.update({ where: { id: scene.id }, data: { videoStatus: "running", error: null } });
   try {
     if (scene.imageStatus !== "done" || !scene.imageKey) throw new UserError("Cần tạo ảnh cảnh này trước");
-    const { config, project, product } = await loadProjectContext(job.projectId);
+    const { config, project, product } = await loadProjectContext(projectId);
     const image = await getObject(scene.imageKey);
     // OpenRouter is always a real call (it is chosen per project); Google follows MEDIA_MODE.
     let bytes: Buffer;
@@ -33,7 +34,7 @@ export async function handleSceneVideo(job: Job, ctx: HandlerCtx): Promise<void>
           ? await mockSceneVideo(image, env.SCENE_SECONDS, config.aspectRatio)
           : await generateSceneVideo(googleClient(ctx.apiKey), ctx.apiKey, image, scene, config, { globalStyle: project.globalStyle, product });
     }
-    const key = projectKey(job.userId, job.projectId, `scenes/${scene.index}/video-${randomUUID()}.mp4`);
+    const key = projectKey(job.userId, projectId, `scenes/${scene.index}/video-${randomUUID()}.mp4`);
     await putObject(key, bytes, "video/mp4");
     if (scene.videoKey) await deleteObject(scene.videoKey).catch(() => {});
     await db.scene.update({ where: { id: scene.id }, data: { videoStatus: "done", videoKey: key, error: null } });

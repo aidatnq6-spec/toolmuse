@@ -39,6 +39,9 @@ enum JobType {
   scene_audio
   render
   publish
+  image_ideas
+  image_gen
+  image_text
 }
 
 model User {
@@ -50,6 +53,7 @@ model User {
   presets      UserPreset[]
   apiKeys      ApiKey[]
   publishSettings PublishSettings?
+  imageSets    ImageSet[]
   projects     Project[]
   jobs         Job[]
   runner       Runner?
@@ -205,13 +209,18 @@ model Job {
   id         String     @id @default(cuid())
   userId     String
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  projectId  String
-  project    Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Null for image jobs, which belong to an image set instead.
+  projectId  String?
+  project    Project?   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   type       JobType
   sceneId    String?
   scene      Scene?     @relation(fields: [sceneId], references: [id], onDelete: Cascade)
   postId     String?
   post       Post?      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  imageSetId String?
+  imageSet   ImageSet?  @relation(fields: [imageSetId], references: [id], onDelete: Cascade)
+  imageId    String?
+  image      GeneratedImage? @relation(fields: [imageId], references: [id], onDelete: Cascade)
   status     StepStatus @default(queued)
   attempt    Int        @default(0)
   error      String?
@@ -415,4 +424,67 @@ model Entitlement {
 model BillingCursor {
   provider String @id
   lastTxId String
+}
+
+enum ImagePurpose {
+  post
+  ad
+  thumbnail
+}
+
+enum ImageAssetKind {
+  character
+  product
+  logo
+}
+
+/// One "Tạo Ảnh" request: 3–5 images for a post, an ad or a YouTube thumbnail. Not a Project.
+model ImageSet {
+  id           String           @id @default(cuid())
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  purpose      ImagePurpose
+  prompt       String
+  aspectRatio  String
+  count        Int
+  withText     Boolean
+  textPosition String           @default("duoi")
+  /// The ideas step (one Gemini text call); each image has its own status.
+  status       StepStatus       @default(queued)
+  error        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  assets       ImageSetAsset[]
+  images       GeneratedImage[]
+  jobs         Job[]
+}
+
+model ImageSetAsset {
+  id         String         @id @default(cuid())
+  setId      String
+  set        ImageSet       @relation(fields: [setId], references: [id], onDelete: Cascade)
+  kind       ImageAssetKind
+  storageKey String
+  mime       String
+  order      Int
+}
+
+/// One image of a set. Drawn without text (baseKey); Muse adds the text on top (outputKey).
+model GeneratedImage {
+  id           String     @id @default(cuid())
+  setId        String
+  set          ImageSet   @relation(fields: [setId], references: [id], onDelete: Cascade)
+  index        Int
+  idea         String
+  headline     String?
+  subline      String?
+  /// Null: the set's position.
+  textPosition String?
+  status       StepStatus @default(queued)
+  baseKey      String?
+  outputKey    String?
+  error        String?
+  jobs         Job[]
+
+  @@unique([setId, index])
 }

@@ -39,4 +39,16 @@ describe("schema", () => {
     await expect(db.post.create({ data: { renderId: render.id, platform: "tiktok" } })).rejects.toMatchObject({ code: "P2002" });
     await expect(db.post.create({ data: { renderId: render.id, platform: "facebook" } })).resolves.toMatchObject({ status: "queued" });
   });
+  it("deletes image sets, images and their jobs with the user", async () => {
+    const user = await db.user.create({ data: { email: "img@b.vn", passwordHash: "x" } });
+    const set = await db.imageSet.create({ data: { userId: user.id, purpose: "thumbnail", prompt: "p", aspectRatio: "16:9", count: 3, withText: true } });
+    await db.imageSetAsset.create({ data: { setId: set.id, kind: "product", storageKey: "k", mime: "image/jpeg", order: 0 } });
+    const image = await db.generatedImage.create({ data: { setId: set.id, index: 0, idea: "i" } });
+    await db.job.create({ data: { userId: user.id, type: "image_gen", imageSetId: set.id, imageId: image.id } });
+    await db.user.delete({ where: { id: user.id } });
+    expect(await db.imageSet.count()).toBe(0);
+    expect(await db.imageSetAsset.count()).toBe(0);
+    expect(await db.generatedImage.count()).toBe(0);
+    expect(await db.job.count()).toBe(0);
+  });
 });

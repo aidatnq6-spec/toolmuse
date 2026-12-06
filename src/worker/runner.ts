@@ -17,6 +17,12 @@ const GENERIC_ERROR = "Lỗi không xác định, vui lòng thử lại";
 const handlers = new Map<JobType, Handler>();
 export const registerHandler = (type: JobType, fn: Handler) => void handlers.set(type, fn);
 
+/** The project a video job works on. Image jobs have none; a video job without one is a bug. */
+export function projectOf(job: Pick<Job, "id" | "type" | "projectId">): string {
+  if (!job.projectId) throw new Error(`${job.type} job ${job.id} has no project`);
+  return job.projectId;
+}
+
 /** Atomically moves a queued job to running; returns false if it must wait for a per-user slot. */
 async function claim(job: Job): Promise<boolean> {
   return db.$transaction(async (tx) => {
@@ -56,12 +62,12 @@ export function isRetryable(err: unknown): boolean {
 /** "Tự tạo lại khi lỗi": queue another attempt of a scene job if the project allows it. Returns true if queued. */
 async function maybeRetry(job: Job, err: unknown): Promise<boolean> {
   if ((job.type !== "scene_image" && job.type !== "scene_video") || !job.sceneId || !isRetryable(err)) return false;
-  const project = await db.project.findUnique({ where: { id: job.projectId }, select: { config: true } });
+  const project = await db.project.findUnique({ where: { id: projectOf(job) }, select: { config: true } });
   const cfg = ProjectConfigSchema.safeParse(project?.config);
   if (!cfg.success || cfg.data.autoRetry <= job.attempt) return false;
   const field = job.type === "scene_image" ? "imageStatus" : "videoStatus";
   await db.scene.update({ where: { id: job.sceneId }, data: { [field]: "queued", error: null } });
-  await enqueue({ userId: job.userId, projectId: job.projectId, type: job.type, sceneId: job.sceneId, attempt: job.attempt + 1 });
+  await enqueue({ userId: job.userId, projectId: projectOf(job), type: job.type, sceneId: job.sceneId, attempt: job.attempt + 1 });
   return true;
 }
 
