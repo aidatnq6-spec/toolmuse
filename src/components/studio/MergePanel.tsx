@@ -17,6 +17,8 @@ type Settings = {
   speed: 1 | 1.15 | 1.25;
   useMusic: boolean;
   musicVolume: number;
+  keytext: boolean;
+  transition: "cat" | "hoa_mo" | "luot" | "chop";
 };
 
 const OFF_ON = [[false, "Tắt"], [true, "Bật"]] as const;
@@ -44,6 +46,8 @@ export function MergePanel({ data, refresh }: StudioProps) {
     speed: 1,
     useMusic: true,
     musicVolume: 0.15,
+    keytext: true,
+    transition: "cat",
   });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string>();
@@ -84,6 +88,8 @@ export function MergePanel({ data, refresh }: StudioProps) {
           ctaEnd: s.ctaEnd && hasProductPhoto,
           ctaText: s.ctaText,
           speed: s.speed,
+          keytext: s.keytext,
+          transition: s.transition,
           musicVolume: s.musicVolume,
           musicAssetId: s.useMusic && music ? music.id : undefined,
           logoAssetId: s.useLogo && logo ? logo.id : undefined,
@@ -128,6 +134,10 @@ export function MergePanel({ data, refresh }: StudioProps) {
               </div>
             </>
           )}
+          <div className={row}>
+            <span className={lbl}>Từ khóa nhấn</span>
+            <Segmented value={s.keytext} options={OFF_ON} onChange={(v) => set("keytext", v)} />
+          </div>
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -157,6 +167,14 @@ export function MergePanel({ data, refresh }: StudioProps) {
           <div className={row}>
             <span className={lbl}>Tốc độ</span>
             <Segmented value={s.speed} options={[[1, "1x"], [1.15, "1.15x"], [1.25, "1.25x"]]} onChange={(v) => set("speed", v)} />
+          </div>
+          <div className={row}>
+            <span className={lbl}>Chuyển cảnh</span>
+            <Segmented
+              value={s.transition}
+              options={[["cat", "Cắt thẳng"], ["hoa_mo", "Hòa mờ"], ["luot", "Lướt ngang"], ["chop", "Chớp trắng"]]}
+              onChange={(v) => set("transition", v)}
+            />
           </div>
           <div className="flex flex-col gap-2">
             <span className={lbl}>Nhạc nền</span>

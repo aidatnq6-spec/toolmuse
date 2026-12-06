@@ -71,7 +71,8 @@ export type MergeInput = {
 };
 
 export const CTA_SECONDS = 2.5;
-const XFADE = { hoa_mo: "fade", luot: "slideleft", chop: "fadewhite" } as const;
+/** ffmpeg xfade type per "Chuyển cảnh" option; "cat" never reaches xfade (it uses concat). */
+const XFADE: Record<RenderSettings["transition"], string> = { cat: "fade", hoa_mo: "fade", luot: "slideleft", chop: "fadewhite" };
 
 /** Overlap between scenes for a transition: 0 for a hard cut or one scene; never more than a third of the shortest scene. */
 export function transitionSeconds(transition: RenderSettings["transition"], durations: number[]): number {
