@@ -3,10 +3,10 @@ import { copyFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Aspect, RenderSettings } from "@/lib/media/subtitles";
+import { FONTS_DIR } from "@/lib/brand/fonts";
 
 const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe";
-const FONTS_DIR = resolve(process.cwd(), "assets/fonts");
 
 function run(bin: string, args: string[], cwd?: string): Promise<{ stdout: string; stderr: string }> {
   return new Promise((ok, fail) => {

@@ -1,12 +1,12 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import sharp from "sharp";
+import { FONTS_DIR } from "@/lib/brand/fonts";
 import { runFfmpeg } from "@/lib/media/ffmpeg";
 import { SUBTITLE_FONT } from "@/lib/media/subtitles";
 import { IMAGE_SIZE, type ImageAspect, type Purpose, type TextPosition } from "@/lib/images/purposes";
 
-const FONTS_DIR = resolve(process.cwd(), "assets/fonts");
 /** Safe margin on each side, as a share of the width. */
 const MARGIN = 0.06;
 /** Bold Be Vietnam Pro averages about this many font-sizes per character (diacritics included). */
