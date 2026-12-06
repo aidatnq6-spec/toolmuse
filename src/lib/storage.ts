@@ -29,6 +29,9 @@ export const projectKey = (userId: string, projectId: string, rest: string) => `
 /** Key layout helper for "Tạo Ảnh" sets: u/<userId>/img/<setId>/<rest> */
 export const imageSetKey = (userId: string, setId: string, rest: string) => `u/${userId}/img/${setId}/${rest}`;
 
+/** Key layout helper for brand kits (logo, uploaded fonts): u/<userId>/brand/<rest> */
+export const brandKey = (userId: string, rest: string) => `u/${userId}/brand/${rest}`;
+
 export async function putObject(key: string, body: Buffer, mime: string): Promise<void> {
   await s3().send(new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: key, Body: body, ContentType: mime }));
 }
