@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/auth/require-user";
 import { getUserKeyLast4 } from "@/lib/apikey";
 import { ApiKeyForm } from "@/components/ApiKeyForm";
 import { AppShell } from "@/components/AppShell";
+import { BrandSettings } from "@/components/brand/BrandSettings";
 import { RunnerSettings } from "@/components/build/RunnerSettings";
 import { Subscription } from "@/components/billing/Subscription";
 import { SubscribeCard } from "@/components/billing/SubscribeCard";
@@ -100,6 +101,17 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <div className="max-w-xl">
                 <PublishSettings />
               </div>
+            </SettingsCard>
+          )}
+
+          {tab === "thuong-hieu" && (
+            <SettingsCard
+              id="thuong-hieu"
+              title="Thương hiệu"
+              wide
+              desc="Màu, font và logo dùng cho phụ đề, video ghép, ảnh Tạo Ảnh và video dựng theo mẫu. Thương hiệu mặc định được gắn cho dự án mới."
+            >
+              <BrandSettings />
             </SettingsCard>
           )}
 
