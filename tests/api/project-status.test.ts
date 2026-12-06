@@ -19,6 +19,17 @@ const get = async (userId?: string) =>
   new Request("http://localhost/x", { headers: userId ? { cookie: `${SESSION_COOKIE}=${await createSession(userId)}` } : {} });
 
 describe("GET /api/projects/[id]", () => {
+  it("marks scene media made on OpenRouter, only once that step is done", async () => {
+    const { user, project } = await seedProject();
+    const [a, b] = await seedScenes(project.id, 2, { imageStatus: "done", imageKey: "u/x/img.png", videoStatus: "done", videoKey: "u/x/v.mp4" });
+    await db.scene.update({ where: { id: a.id }, data: { imageVia: "openrouter", videoVia: "openrouter" } });
+    await db.scene.update({ where: { id: b.id }, data: { imageVia: "openrouter", videoStatus: "running", videoVia: "openrouter" } });
+    const body = await (await GET(await get(user.id), ctx({ id: project.id }))).json();
+    const [sa, sb] = body.scenes;
+    expect([sa.imageVia, sa.videoVia]).toEqual(["openrouter", "openrouter"]);
+    expect([sb.imageVia, sb.videoVia]).toEqual(["openrouter", undefined]);
+  });
+
   it("returns the full status with signed URLs to the owner", async () => {
     const { user, project } = await seedProject();
     await seedScenes(project.id, 2, { imageStatus: "done", imageKey: "u/x/img.png" });

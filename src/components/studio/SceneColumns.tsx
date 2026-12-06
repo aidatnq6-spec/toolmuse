@@ -192,6 +192,7 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
   const media = (kind: "image" | "video") => {
     const url = kind === "image" ? scene.imageUrl : scene.videoUrl;
     const status = kind === "image" ? scene.imageStatus : scene.videoStatus;
+    const via = kind === "image" ? scene.imageVia : scene.videoVia;
     return (
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between text-xs text-muted">
@@ -211,6 +212,7 @@ function SceneCard({ scene, data, refresh, openLightbox }: StudioProps & { scene
           {url && kind === "video" && <video src={url} muted playsInline preload="metadata" poster={scene.imageUrl} className="size-full object-contain" />}
           {!url && (busy(status) ? <Spinner /> : <Icon name={kind === "image" ? "image" : "play"} className="size-6 text-muted" />)}
         </button>
+        {via === "openrouter" && <span className="text-[11px] text-muted">Tạo bằng OpenRouter</span>}
       </div>
     );
   };

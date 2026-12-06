@@ -85,6 +85,7 @@ function ImageCard({ img, set, ratio, onChange }: { img: ImageDTO; set: ImageSet
         )}
       </div>
       {view.picture && view.error && <p className="text-sm text-danger">Lần tạo vừa rồi bị lỗi: {view.error}</p>}
+      {img.via === "openrouter" && <p className="text-xs text-muted">Tạo bằng OpenRouter</p>}
       <div className="flex flex-wrap gap-2">
         {img.downloadUrl && !working && (
           <a href={img.downloadUrl} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-medium text-accent-fg">

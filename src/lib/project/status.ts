@@ -27,8 +27,12 @@ export type SceneDTO = {
   dialogue: string;
   imageStatus: StepStatus;
   imageUrl?: string;
+  /** Set when Google refused and OpenRouter made the finished image. */
+  imageVia?: "openrouter";
   videoStatus: StepStatus;
   videoUrl?: string;
+  /** Set when Google refused and OpenRouter made the finished clip. */
+  videoVia?: "openrouter";
   error?: string;
 };
 
@@ -144,8 +148,10 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
         dialogue: s.dialogue,
         imageStatus: s.imageStatus,
         imageUrl: s.imageStatus === "done" ? await url(s.imageKey) : undefined,
+        imageVia: s.imageStatus === "done" && s.imageVia === "openrouter" ? ("openrouter" as const) : undefined,
         videoStatus: s.videoStatus,
         videoUrl: s.videoStatus === "done" ? await url(s.videoKey) : undefined,
+        videoVia: s.videoStatus === "done" && s.videoVia === "openrouter" ? ("openrouter" as const) : undefined,
         error: s.error ?? undefined,
       })),
     ),

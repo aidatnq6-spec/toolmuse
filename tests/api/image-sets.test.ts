@@ -105,6 +105,18 @@ describe("GET /api/image-sets", () => {
   });
 });
 
+describe("OpenRouter mark", () => {
+  it("shows via openrouter on a finished image only", async () => {
+    const { user: u, cookie } = await user();
+    const { set, image } = await seedDone(u.id);
+    await db.generatedImage.update({ where: { id: image.id }, data: { via: "openrouter" } });
+    const other = await db.generatedImage.create({ data: { setId: set.id, index: 1, idea: "i", status: "running", via: "openrouter" } });
+    const dto = await (await detail(req(cookie), ctx({ id: set.id }))).json();
+    const byId = Object.fromEntries(dto.images.map((i: { id: string; via?: string }) => [i.id, i.via]));
+    expect(byId).toEqual({ [image.id]: "openrouter", [other.id]: undefined });
+  });
+});
+
 describe("image actions", () => {
   it("regenerates one image and refuses while it is busy", async () => {
     const { user: u, cookie } = await user();

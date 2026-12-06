@@ -13,6 +13,8 @@ export type ImageDTO = {
   textPosition: TextPosition;
   url?: string;
   downloadUrl?: string;
+  /** Set when Google refused and OpenRouter drew the finished image. */
+  via?: "openrouter";
   error?: string;
 };
 
@@ -47,6 +49,7 @@ export async function getImageSet(userId: string, id: string): Promise<ImageSetD
       subline: img.subline,
       textPosition: (img.textPosition ?? set.textPosition) as TextPosition,
       ...(img.outputKey ? { url: await signedUrl(img.outputKey), downloadUrl: await signedUrl(img.outputKey, 3600, `anh-${img.index + 1}.png`) } : {}),
+      ...(img.status === "done" && img.via === "openrouter" ? { via: "openrouter" as const } : {}),
       ...(img.error ? { error: img.error } : {}),
     })),
   );
