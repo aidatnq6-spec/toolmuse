@@ -15,6 +15,8 @@ export const PUBLISH_MSG = {
   noKey: "Bạn chưa nhập khóa Upload-Post",
   videoGone: "Video đã hết hạn lưu trữ, hãy ghép lại.",
   timeout: "Upload-Post chưa báo kết quả sau 20 phút, hãy kiểm tra trên kênh trước khi thử lại.",
+  notApproved: "Video chưa được duyệt nên không đăng",
+  queueDown: "Chưa xếp được việc đăng, hãy bấm Thử lại",
   profileNotFound: (username: string) => `Không tìm thấy hồ sơ "${username}" trên Upload-Post`,
   unreachable: "Không kết nối được Upload-Post, vui lòng thử lại",
 } as const;
@@ -47,10 +49,19 @@ function mapError(status: number, body: Body | null, platform?: Platform): Uploa
   return new UploadPostError(platform ? failureMessage(platform, code) : PUBLISH_MSG.unreachable, code);
 }
 
-async function call(fetchImpl: typeof fetch, url: string, init: RequestInit, platform?: Platform): Promise<Body> {
+/** Network or server trouble (no answer, 5xx, 429): the request may still be fine on Upload-Post's side. */
+export const isTransient = (err: unknown) => {
+  const status = (err as { status?: number }).status;
+  return status === undefined || status >= 500 || status === 429;
+};
+
+const CALL_TIMEOUT_MS = 60_000;
+const UPLOAD_TIMEOUT_MS = 10 * 60_000;
+
+async function call(fetchImpl: typeof fetch, url: string, init: RequestInit, platform?: Platform, timeoutMs = CALL_TIMEOUT_MS): Promise<Body> {
   let res: Response;
   try {
-    res = await fetchImpl(url, init);
+    res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     throw new UploadPostError(platform ? PUBLISH_MSG.failed(platform) : PUBLISH_MSG.unreachable);
   }
@@ -104,6 +115,7 @@ export async function submitUpload(apiKey: string, input: UploadInput, fetchImpl
     `${BASE}/api/upload`,
     { method: "POST", headers: { ...auth(apiKey), "Idempotency-Key": input.idempotencyKey }, body: form },
     input.platform,
+    UPLOAD_TIMEOUT_MS,
   );
   const requestId = body.request_id;
   if (typeof requestId !== "string" || !requestId) throw new UploadPostError(PUBLISH_MSG.failed(input.platform), codeOf(body));

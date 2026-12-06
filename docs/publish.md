@@ -42,6 +42,6 @@ Sau khi nối thêm hoặc kết nối lại kênh trên Upload-Post, bấm **Ki
 ## Ghi chú kỹ thuật
 
 - Khóa lưu trong `ApiKey` (`provider = "uploadpost"`, mã hóa bằng `MUSE_MASTER_KEY`); hồ sơ, mã Fanpage và kênh đã nối trong `PublishSettings`.
-- Mỗi kênh một dòng `Post` (duy nhất theo bản dựng × kênh) và một việc `publish`. Worker gửi file MP4 (không gửi link, vì S3 trong dev không ra được internet) với `Idempotency-Key = Post.id`, lưu `request_id` ngay, rồi hỏi trạng thái 10 giây một lần, tối đa 20 phút.
+- Mỗi kênh một dòng `Post` (duy nhất theo bản dựng × kênh) và một việc `publish`. Worker gửi file MP4 (không gửi link, vì S3 trong dev không ra được internet) với `Idempotency-Key = Post.id`, lưu `request_id` ngay, rồi hỏi trạng thái 10 giây một lần, tối đa 20 phút tính từ lúc bắt đầu. Mạng chập chờn khi hỏi không làm bài thành lỗi. "Thử lại" chỉ có khi video còn đang được duyệt.
 - Worker khởi động lại giữa chừng: bài đã có `request_id` được hỏi tiếp trong việc mới, không gửi lại.
 - Mọi lời gọi Upload-Post ở `src/lib/publish/uploadpost.ts`; test không bao giờ gọi thật.

@@ -173,6 +173,8 @@ model Post {
   visibility String?
   /// Upload-Post request_id: set once the video is sent, so a restarted job polls instead of sending again.
   requestId  String?
+  /// Bumped by "Thử lại" after Upload-Post gave a definite answer, so the retry gets a fresh Idempotency-Key.
+  attempt    Int            @default(0)
   url        String?
   error      String?
   createdAt  DateTime       @default(now())

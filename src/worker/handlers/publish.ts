@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { getUserKey } from "@/lib/apikey";
 import { getObject, videoFileName } from "@/lib/storage";
 import { postFields } from "@/lib/publish/content";
-import { PUBLISH_MSG, UploadPostError, failureMessage, getUploadStatus, submitUpload } from "@/lib/publish/uploadpost";
+import { PUBLISH_MSG, UploadPostError, failureMessage, getUploadStatus, isTransient, submitUpload, type UploadStatus } from "@/lib/publish/uploadpost";
 import { registerHandler } from "@/worker/runner";
 
 const PRIVACY_REFUSED = "tiktok_privacy_unavailable";
@@ -17,6 +17,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function handlePublish(job: Job, opts: { pollMs?: number; timeoutMs?: number } = {}): Promise<void> {
   const pollMs = opts.pollMs ?? 10_000;
   const timeoutMs = opts.timeoutMs ?? 20 * 60_000;
+  // Counted from the start, uploads included, so a live job finishes well before the 35-minute recovery sweep.
+  const deadline = Date.now() + timeoutMs;
   if (!job.postId) throw new Error("publish job without a post");
   const post = await db.post.update({
     where: { id: job.postId },
@@ -26,6 +28,9 @@ export async function handlePublish(job: Job, opts: { pollMs?: number; timeoutMs
   const { render, platform } = post;
   const [apiKey, settings] = await Promise.all([getUserKey(job.userId, "uploadpost"), db.publishSettings.findUnique({ where: { userId: job.userId } })]);
   if (!apiKey || !settings) throw new UploadPostError(PUBLISH_MSG.noKey);
+
+  // A video withdrawn from approval is never sent; one already sent is followed to the end (it may be live).
+  if (!post.requestId && render.reviewStatus !== "approved") throw new UploadPostError(PUBLISH_MSG.notApproved);
 
   let video: Buffer | undefined;
   const send = async (asPrivate: boolean): Promise<string> => {
@@ -46,7 +51,7 @@ export async function handlePublish(job: Job, opts: { pollMs?: number; timeoutMs
       video,
       fileName: videoFileName(render.project.title),
       fields,
-      idempotencyKey: asPrivate ? `${post.id}:private` : post.id,
+      idempotencyKey: `${post.attempt ? `${post.id}:${post.attempt}` : post.id}${asPrivate ? ":private" : ""}`,
     });
     await db.post.update({ where: { id: post.id }, data: { requestId, visibility: asPrivate ? "private" : "public" } });
     return requestId;
@@ -65,9 +70,12 @@ export async function handlePublish(job: Job, opts: { pollMs?: number; timeoutMs
     }
   }
 
-  const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const status = await getUploadStatus(apiKey, requestId);
+    // A blip while asking does not mean the post failed: it may well be live. Keep asking until the deadline.
+    const status: UploadStatus = await getUploadStatus(apiKey, requestId).catch((err) => {
+      if (isTransient(err)) return { state: "pending" };
+      throw err;
+    });
     if (status.state === "done") {
       await db.post.update({
         where: { id: post.id },

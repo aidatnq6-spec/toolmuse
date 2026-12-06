@@ -32,7 +32,7 @@ beforeEach(async () => {
 const FAST = { pollMs: 1, timeoutMs: 5_000 };
 
 /** User with an Upload-Post key and profile but no Google key, a done render with its MP4 in S3, one post + job. */
-async function seed(opts: { platform?: "tiktok" | "facebook" | "youtube"; outputKey?: string | null; withKey?: boolean; requestId?: string; jobStatus?: "queued" | "running" } = {}) {
+async function seed(opts: { platform?: "tiktok" | "facebook" | "youtube"; outputKey?: string | null; withKey?: boolean; requestId?: string; jobStatus?: "queued" | "running"; reviewStatus?: "approved" | "pending" | "changes_requested"; attempt?: number; startedMinutesAgo?: number } = {}) {
   const user = await db.user.create({ data: { email: `p${Date.now()}${Math.random()}@b.vn`, passwordHash: "x" } });
   if (opts.withKey !== false) {
     await saveUserKey(user.id, "upk_test_key_123", "uploadpost");
@@ -41,10 +41,10 @@ async function seed(opts: { platform?: "tiktok" | "facebook" | "youtube"; output
   const project = await db.project.create({ data: { userId: user.id, title: "Dự án hay", config: {} } });
   const outputKey = opts.outputKey === undefined ? `u/${user.id}/p/${project.id}/out.mp4` : opts.outputKey;
   if (outputKey) await putObject(outputKey, Buffer.from("fake-mp4"), "video/mp4");
-  const render = await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey, caption: "Xin chào", hashtags: ["muse"], reviewStatus: "approved" } });
-  const post = await db.post.create({ data: { renderId: render.id, platform: opts.platform ?? "tiktok", requestId: opts.requestId } });
+  const render = await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey, caption: "Xin chào", hashtags: ["muse"], reviewStatus: opts.reviewStatus ?? "approved" } });
+  const post = await db.post.create({ data: { renderId: render.id, platform: opts.platform ?? "tiktok", requestId: opts.requestId, attempt: opts.attempt ?? 0 } });
   const job = await db.job.create({
-    data: { userId: user.id, projectId: project.id, type: "publish", postId: post.id, status: opts.jobStatus ?? "queued", startedAt: opts.jobStatus === "running" ? new Date(0) : null },
+    data: { userId: user.id, projectId: project.id, type: "publish", postId: post.id, status: opts.jobStatus ?? "queued", startedAt: opts.jobStatus === "running" ? new Date(opts.startedMinutesAgo === undefined ? 0 : Date.now() - opts.startedMinutesAgo * 60_000) : null },
   });
   return { user, project, render, post, job };
 }
@@ -133,6 +133,50 @@ describe("publish handler", () => {
   });
 });
 
+describe("publish handler: network and review safety", () => {
+  it("keeps polling through a network error or 5xx on the status call", async () => {
+    const { post, job } = await seed();
+    submitUpload.mockResolvedValue({ requestId: "r1" });
+    getUploadStatus
+      .mockRejectedValueOnce(Object.assign(new UploadPostError("x"), { status: 502 }))
+      .mockRejectedValueOnce(new UploadPostError("x"))
+      .mockRejectedValueOnce(Object.assign(new UploadPostError("x"), { status: 429 }))
+      .mockResolvedValue({ state: "done", url: "https://tiktok/1" });
+    await handlePublish(job, FAST);
+    expect(submitUpload).toHaveBeenCalledTimes(1);
+    expect(await postOf(post.id)).toMatchObject({ status: "done", url: "https://tiktok/1" });
+  });
+
+  it("stops on a bad key while polling", async () => {
+    const { job } = await seed();
+    submitUpload.mockResolvedValue({ requestId: "r1" });
+    getUploadStatus.mockRejectedValue(Object.assign(new UploadPostError(PUBLISH_MSG.badKey), { status: 401 }));
+    await expect(handlePublish(job, FAST)).rejects.toThrow(PUBLISH_MSG.badKey);
+  });
+
+  it("a retried post gets a fresh idempotency key", async () => {
+    const { post, job } = await seed({ attempt: 2 });
+    submitUpload.mockResolvedValue({ requestId: "r1" });
+    getUploadStatus.mockResolvedValue({ state: "done", url: "u" });
+    await handlePublish(job, FAST);
+    expect(submitUpload.mock.calls[0][1].idempotencyKey).toBe(`${post.id}:2`);
+  });
+
+  it("does not send a video that is no longer approved", async () => {
+    const { post, job } = await seed({ reviewStatus: "changes_requested" });
+    expect(await runJob(job.id)).toBe("failed");
+    expect(submitUpload).not.toHaveBeenCalled();
+    expect(await postOf(post.id)).toMatchObject({ status: "failed", error: PUBLISH_MSG.notApproved });
+  });
+
+  it("still finishes a post already sent even if approval was withdrawn", async () => {
+    const { post, job } = await seed({ reviewStatus: "pending", requestId: "r1" });
+    getUploadStatus.mockResolvedValue({ state: "done", url: "u" });
+    await handlePublish(job, FAST);
+    expect(await postOf(post.id)).toMatchObject({ status: "done" });
+  });
+});
+
 describe("recovery of publish jobs", () => {
   it("resumes a post whose video was already sent instead of failing it", async () => {
     const { post, job } = await seed({ requestId: "r1", jobStatus: "running" });
@@ -141,6 +185,20 @@ describe("recovery of publish jobs", () => {
     expect(await db.job.findUniqueOrThrow({ where: { id: job.id } })).toMatchObject({ status: "failed" });
     expect(await postOf(post.id)).toMatchObject({ status: "running", requestId: "r1" });
     expect(await db.job.count({ where: { postId: post.id, status: "queued" } })).toBe(1);
+  });
+
+  it("the periodic sweep leaves a publish job running for under 35 minutes alone", async () => {
+    const { post, job } = await seed({ jobStatus: "running", startedMinutesAgo: 30 });
+    await db.post.update({ where: { id: post.id }, data: { status: "running" } });
+    await recoverInterruptedJobs({ runningOlderThanMs: 25 * 60_000 });
+    expect(await db.job.findUniqueOrThrow({ where: { id: job.id } })).toMatchObject({ status: "running" });
+    expect(await postOf(post.id)).toMatchObject({ status: "running" });
+  });
+
+  it("the periodic sweep fails a publish job running for over 35 minutes", async () => {
+    const { post } = await seed({ jobStatus: "running", startedMinutesAgo: 40 });
+    await recoverInterruptedJobs({ runningOlderThanMs: 25 * 60_000 });
+    expect(await postOf(post.id)).toMatchObject({ status: "failed" });
   });
 
   it("fails a post that never got sent", async () => {

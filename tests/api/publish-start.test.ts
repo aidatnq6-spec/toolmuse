@@ -122,4 +122,27 @@ describe("POST /api/posts/[postId]/retry", () => {
     const other = await seedProject({ withAssets: false });
     expect((await retry(await call(other.user.id, "POST"), ctx({ postId: post.id }))).status).toBe(404);
   });
+  it("bumps the attempt only when Upload-Post had answered the last try", async () => {
+    const { user, render } = await seed();
+    await approve(user.id, render.id);
+    const [a, b] = await db.post.findMany({ where: { platform: { in: ["tiktok", "youtube"] } }, orderBy: { platform: "asc" } });
+    await db.post.update({ where: { id: a.id }, data: { status: "failed", requestId: "r1" } });
+    await db.post.update({ where: { id: b.id }, data: { status: "failed", requestId: null } });
+    await retry(await call(user.id, "POST"), ctx({ postId: a.id }));
+    await retry(await call(user.id, "POST"), ctx({ postId: b.id }));
+    expect((await db.post.findUniqueOrThrow({ where: { id: a.id } })).attempt).toBe(1);
+    expect((await db.post.findUniqueOrThrow({ where: { id: b.id } })).attempt).toBe(0);
+  });
+
+  it("refuses to retry a video that is no longer approved", async () => {
+    const { user, render } = await seed();
+    await approve(user.id, render.id);
+    const post = await db.post.findFirstOrThrow();
+    await db.post.update({ where: { id: post.id }, data: { status: "failed" } });
+    await PUT(await call(user.id, "PUT", { status: "changes_requested", note: "Sửa" }), ctx({ renderId: render.id }));
+    const res = await retry(await call(user.id, "POST"), ctx({ postId: post.id }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("Video chưa được duyệt nên không đăng");
+    expect(await db.post.findUniqueOrThrow({ where: { id: post.id } })).toMatchObject({ status: "failed" });
+  });
 });

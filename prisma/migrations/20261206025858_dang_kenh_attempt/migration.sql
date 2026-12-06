@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE "Post" ADD COLUMN     "attempt" INTEGER NOT NULL DEFAULT 0;

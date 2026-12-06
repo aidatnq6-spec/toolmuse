@@ -314,14 +314,14 @@ export function ReviewBox({ render, refresh }: { render: RenderDTO; refresh: () 
           </div>
         </>
       )}
-      {render.posts.length > 0 && <PostList posts={render.posts} refresh={refresh} />}
+      {render.posts.length > 0 && <PostList posts={render.posts} canRetry={status === "approved"} refresh={refresh} />}
       <ErrorText>{error}</ErrorText>
     </div>
   );
 }
 
 /** One line per channel: posting, posted (with a link), or failed with "Thử lại". */
-function PostList({ posts, refresh }: { posts: RenderDTO["posts"]; refresh: () => Promise<void> }) {
+function PostList({ posts, canRetry, refresh }: { posts: RenderDTO["posts"]; canRetry: boolean; refresh: () => Promise<void> }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string>();
   async function retry(id: string) {
@@ -356,10 +356,14 @@ function PostList({ posts, refresh }: { posts: RenderDTO["posts"]; refresh: () =
           ) : p.status === "failed" ? (
             <span className="text-right text-danger">
               Lỗi: {p.error}
-              {" · "}
-              <button className="underline hover:text-accent disabled:opacity-40" disabled={busy === p.id} onClick={() => retry(p.id)}>
-                Thử lại
-              </button>
+              {canRetry && (
+                <>
+                  {" · "}
+                  <button className="underline hover:text-accent disabled:opacity-40" disabled={busy === p.id} onClick={() => retry(p.id)}>
+                    Thử lại
+                  </button>
+                </>
+              )}
             </span>
           ) : (
             <span className="text-muted">Đang đăng…</span>
