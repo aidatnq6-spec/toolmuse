@@ -123,8 +123,10 @@ export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: A
   let offset = 0;
   let lineNo = 0;
   const at = (sec: number) => assTime(sec / settings.speed);
-  for (const scene of scenes) {
+  for (const [i, scene] of scenes.entries()) {
     const start = scene.start ?? offset;
+    // With a transition the next scene starts before this one ends: stop here so lines never stack.
+    const sceneEnd = Math.min(start + scene.durationSec, scenes[i + 1]?.start ?? Infinity);
     if (settings.subtitles) {
       const lines = splitLines(scene.dialogue);
       const total = lines.reduce((n, l) => n + l.length, 0);
@@ -133,14 +135,13 @@ export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: A
         const len = (scene.durationSec * line.length) / total;
         const text = tiktok ? escapeAss(line).toLocaleUpperCase("vi-VN") : escapeAss(line);
         const colour = tiktok && lineNo++ % 2 === 1 ? YELLOW : "";
-        events.push(`Dialogue: 0,${at(t)},${at(t + len)},Default,,0,0,0,,${colour}${text}`);
+        if (t < sceneEnd) events.push(`Dialogue: 0,${at(t)},${at(Math.min(t + len, sceneEnd))},Default,,0,0,0,,${colour}${text}`);
         t += len;
       }
     }
     if (settings.keytext && scene.keytexts?.length && scene.dialogue) {
       // Spoken time is estimated from where the phrase sits in the line, like the subtitle timing.
       const folded = fold(scene.dialogue);
-      const sceneEnd = start + scene.durationSec;
       let freeFrom = start;
       for (const phrase of scene.keytexts) {
         const index = folded.indexOf(fold(phrase));

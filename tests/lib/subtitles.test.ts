@@ -102,6 +102,11 @@ describe("buildAss start times and keytext", () => {
     expect(dialogueEvents(ass)[1]).toContain("0:00:01.60,0:00:03.60");
   });
 
+  it("ends a scene's last subtitle when the next scene starts, so lines never stack during a transition", () => {
+    const ass = buildAss([{ dialogue: "Một", durationSec: 2, start: 0 }, { dialogue: "Hai", durationSec: 2, start: 1.6 }], s({ keytext: false }));
+    expect(dialogueEvents(ass)[0]).toContain("0:00:00.00,0:00:01.60");
+  });
+
   it("shows a keytext upper-cased for 1.2 s at the moment it is spoken", () => {
     const ass = buildAss([{ dialogue: "Hôm nay giảm giá 50% cho mọi đơn", durationSec: 4, keytexts: ["giảm giá 50%"] }], s({}));
     const [line] = kt(ass);
