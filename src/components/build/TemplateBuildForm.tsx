@@ -1,4 +1,5 @@
 "use client";
+import { settingsHref } from "@/lib/settings-tabs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,7 +16,7 @@ export type RunnerView = {
   templates: RunnerTemplate[];
 };
 
-export const SETTINGS_RUNNER_HREF = "/cai-dat#may-dung";
+export const SETTINGS_RUNNER_HREF = settingsHref("may-dung");
 
 /** "Mẫu dựng" on Tạo Video: Muse's templates for Claude Code (if the user has access), then the build machine's. */
 export function TemplateBuildForm() {

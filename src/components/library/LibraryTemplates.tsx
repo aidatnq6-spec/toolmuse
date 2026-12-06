@@ -1,4 +1,5 @@
 "use client";
+import { settingsHref } from "@/lib/settings-tabs";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CopyButton } from "@/components/CopyButton";
@@ -37,7 +38,7 @@ export function LibraryTemplates() {
       <div className="flex flex-wrap items-baseline gap-2">
         <h3 className="mr-auto font-semibold">Mẫu trên Muse · dựng trong Claude Code</h3>
         {!hasKey && (
-          <Link href="/cai-dat#ket-noi-claude" className="text-sm font-medium text-accent underline">
+          <Link href={settingsHref("ket-noi-claude")} className="text-sm font-medium text-accent underline">
             Kết nối Claude trước
           </Link>
         )}
