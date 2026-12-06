@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
 
 const generateContent = vi.fn();
+const { orImage } = vi.hoisted(() => ({ orImage: vi.fn() }));
 vi.mock("@/lib/google/client", () => ({ googleClient: () => ({ models: { generateContent } }) }));
+vi.mock("@/lib/openrouter/image", () => ({ generateImageOpenRouter: orImage }));
 
 import sharp from "sharp";
 import "@/worker/handlers/images";
@@ -24,6 +26,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await resetDb();
   generateContent.mockReset();
+  orImage.mockReset();
 });
 
 const photo = (color: string, w = 800, h = 600) => sharp({ create: { width: w, height: h, channels: 3, background: color } }).png().toBuffer();
@@ -55,8 +58,8 @@ async function seedSet(opts: { purpose?: "post" | "ad" | "thumbnail"; aspectRati
   return { user, set };
 }
 
-async function seedImage(setId: string, data: { headline?: string | null; baseKey?: string; outputKey?: string; status?: "queued" | "done" } = {}) {
-  return db.generatedImage.create({ data: { setId, index: 0, idea: "Người cầm ly nước", headline: data.headline ?? null, status: data.status ?? "queued", baseKey: data.baseKey, outputKey: data.outputKey } });
+async function seedImage(setId: string, data: { headline?: string | null; baseKey?: string; outputKey?: string; status?: "queued" | "done"; via?: string } = {}) {
+  return db.generatedImage.create({ data: { setId, index: 0, idea: "Người cầm ly nước", headline: data.headline ?? null, status: data.status ?? "queued", baseKey: data.baseKey, outputKey: data.outputKey, via: data.via } });
 }
 
 const job = (userId: string, type: "image_ideas" | "image_gen" | "image_text", imageSetId: string, imageId?: string) =>
@@ -130,6 +133,34 @@ describe("image_gen", () => {
     const tomorrow = new Date(Date.now() + 86_400_000);
     expect(await listOlderThan(imageSetKey(user.id, set.id, ""), tomorrow)).toEqual([]);
     expect(await runJob(queued.id)).toBe("skipped");
+  }, 30_000);
+});
+
+describe("image_gen with an OpenRouter key", () => {
+  const OR_KEY = "sk-or-v1-abcdefghijklmnopqrstuvwxyz0001";
+
+  it("falls back to OpenRouter on Google quota and marks the image", async () => {
+    const { user, set } = await seedSet({ photos: ["character", "product", "logo"] });
+    await saveUserKey(user.id, OR_KEY, "openrouter");
+    const image = await seedImage(set.id, { headline: "Lọc sạch thật không?" });
+    generateContent.mockRejectedValue(Object.assign(new Error("quota"), { status: 429 }));
+    orImage.mockResolvedValue(await photo("#996633"));
+    expect(await runJob((await job(user.id, "image_gen", set.id, image.id)).id)).toBe("done");
+
+    expect(orImage).toHaveBeenCalledTimes(1);
+    const [key, refs, prompt, aspect] = orImage.mock.calls[0];
+    expect([key, (refs as Buffer[]).length, typeof prompt, aspect]).toEqual([OR_KEY, 2, "string", "16:9"]);
+    expect(await db.generatedImage.findUniqueOrThrow({ where: { id: image.id } })).toMatchObject({ status: "done", via: "openrouter" });
+  }, 30_000);
+
+  it("a Google redraw clears the OpenRouter mark", async () => {
+    const { user, set } = await seedSet();
+    await saveUserKey(user.id, OR_KEY, "openrouter");
+    const image = await seedImage(set.id, { via: "openrouter" });
+    generateContent.mockResolvedValue(await imageRes());
+    expect(await runJob((await job(user.id, "image_gen", set.id, image.id)).id)).toBe("done");
+    expect(orImage).not.toHaveBeenCalled();
+    expect((await db.generatedImage.findUniqueOrThrow({ where: { id: image.id } })).via).toBeNull();
   }, 30_000);
 });
 

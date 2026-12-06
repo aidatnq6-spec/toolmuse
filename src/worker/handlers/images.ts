@@ -11,6 +11,8 @@ import { renderOverlay } from "@/lib/images/overlay";
 import { IMAGE_SIZE, type ImageAspect, type Purpose, type TextPosition } from "@/lib/images/purposes";
 import { enqueue } from "@/lib/jobs/queue";
 import { mockStillImage } from "@/lib/media/mock";
+import { withOpenRouterFallback } from "@/lib/openrouter/fallback";
+import { generateImageOpenRouter } from "@/lib/openrouter/image";
 import { deleteObject, getObject, imageSetKey, putObject } from "@/lib/storage";
 import { registerHandler, type HandlerCtx } from "@/worker/runner";
 
@@ -71,7 +73,7 @@ async function overlay(image: LoadedImage, base: Buffer): Promise<Buffer> {
  * Stores the new keys on the image unless it (or its set) was deleted meanwhile; then the new files go too.
  * Returns false in that case.
  */
-async function saveResult(image: LoadedImage, data: { baseKey: string; outputKey: string }): Promise<boolean> {
+async function saveResult(image: LoadedImage, data: { baseKey: string; outputKey: string; via?: string | null }): Promise<boolean> {
   const res = await db.generatedImage.updateMany({ where: { id: image.id }, data: { ...data, status: "done", error: null } });
   if (!res.count) {
     await dropKeys(data.baseKey, data.outputKey);
@@ -98,7 +100,14 @@ export async function handleImageGen(job: Job, ctx: HandlerCtx): Promise<void> {
     hasCharacter: photos.some((a) => a.kind === "character"),
     hasProduct: photos.some((a) => a.kind === "product"),
   });
-  const drawn = env.MEDIA_MODE === "google" ? await generateStillImage(googleClient(ctx.apiKey), refs, prompt, aspect) : await mockStillImage(refs, image.index, aspect);
+  const { value: drawn, via } =
+    env.MEDIA_MODE === "google"
+      ? await withOpenRouterFallback(
+          job.userId,
+          () => generateStillImage(googleClient(ctx.apiKey), refs, prompt, aspect),
+          (orKey) => generateImageOpenRouter(orKey, refs, prompt, aspect),
+        )
+      : { value: await mockStillImage(refs, image.index, aspect), via: "google" };
   const [w, h] = IMAGE_SIZE[aspect];
   const base = await sharp(drawn).rotate().resize(w, h, { fit: "cover", position: "attention" }).png().toBuffer();
 
@@ -109,7 +118,7 @@ export async function handleImageGen(job: Job, ctx: HandlerCtx): Promise<void> {
     outputKey = imageSetKey(job.userId, set.id, `images/${image.index}/out-${randomUUID()}.png`);
     await putObject(outputKey, await overlay(image, base), "image/png");
   }
-  if (await saveResult(image, { baseKey, outputKey })) await dropKeys(image.baseKey, image.outputKey);
+  if (await saveResult(image, { baseKey, outputKey, via: via === "openrouter" ? "openrouter" : null })) await dropKeys(image.baseKey, image.outputKey);
 }
 
 /** "Cập nhật chữ": only the text step, on the stored drawing; no Google call. */

@@ -58,7 +58,7 @@ export async function generateImageOpenRouter(
     const reason = `${choice?.finish_reason ?? ""} ${choice?.native_finish_reason ?? ""}`;
     throw new UserError(/content_filter|safety|prohibit|block/i.test(reason) ? MSG.blockedScene : NO_IMAGE);
   }
-  const data = /^data:[^;]+;base64,(.*)$/s.exec(url);
+  const data = /^data:[^;]+;base64,([\s\S]*)$/.exec(url);
   if (data) return Buffer.from(data[1], "base64");
   const file = await call(url);
   if (!file.ok) throw new UserError(NO_IMAGE);

@@ -11,6 +11,20 @@ const BLOCK_REASONS = new Set(["SAFETY", "IMAGE_SAFETY", "PROHIBITED_CONTENT", "
 
 export const NO_IMAGE = "Không tạo được ảnh, vui lòng thử lại";
 
+/** The photos and prompt for one scene still (shared by Google and the OpenRouter fallback). */
+export function sceneImageInput(
+  refs: { character: Buffer[]; product: Buffer[] },
+  scene: ScriptScene & { hasProduct?: boolean },
+  config: ProjectConfig,
+  globalStyle = "",
+  product?: ProductCtx,
+): { photos: Buffer[]; prompt: string } {
+  return {
+    photos: scene.hasProduct === false ? refs.character : [...refs.character, ...refs.product],
+    prompt: buildImagePrompt(scene, config, globalStyle, product),
+  };
+}
+
 /** Generates one scene still from the character + product reference images. Returns the image bytes. */
 export async function generateSceneImage(
   ai: GoogleGenAI,
@@ -20,7 +34,7 @@ export async function generateSceneImage(
   globalStyle = "",
   product?: ProductCtx,
 ): Promise<Buffer> {
-  const photos = scene.hasProduct === false ? refs.character : [...refs.character, ...refs.product];
+  const { photos, prompt } = sceneImageInput(refs, scene, config, globalStyle, product);
   let res;
   try {
     res = await withModelFallback(parseModelList(env.GEMINI_IMAGE_MODEL), (model) => ai.models.generateContent({
@@ -30,7 +44,7 @@ export async function generateSceneImage(
           role: "user",
           parts: [
             ...photos.map((b) => ({ inlineData: { mimeType: "image/jpeg", data: b.toString("base64") } })),
-            { text: buildImagePrompt(scene, config, globalStyle, product) },
+            { text: prompt },
           ],
         },
       ],

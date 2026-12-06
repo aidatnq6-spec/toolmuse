@@ -131,8 +131,12 @@ model Scene {
   dialogue    String
   imageStatus StepStatus @default(idle)
   imageKey    String?
+  /// "openrouter" when Google refused and OpenRouter made the image; null otherwise.
+  imageVia    String?
   videoStatus StepStatus @default(idle)
   videoKey    String?
+  /// "openrouter" when Google refused and OpenRouter made the clip; null otherwise.
+  videoVia    String?
   audioKey    String?
   error       String?
   jobs        Job[]
@@ -483,6 +487,8 @@ model GeneratedImage {
   status       StepStatus @default(queued)
   baseKey      String?
   outputKey    String?
+  /// "openrouter" when Google refused and OpenRouter drew it; null otherwise.
+  via          String?
   error        String?
   jobs         Job[]
 
