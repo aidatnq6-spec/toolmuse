@@ -52,8 +52,18 @@ export function McpConnect({ priceVnd }: { priceVnd: number }) {
             <CopyButton text={command} label="Sao chép lệnh" />
           </div>
           <ol className="list-decimal pl-5 text-xs leading-relaxed text-muted">
-            <li>Mở Terminal (trong Claude Code hoặc cửa sổ dòng lệnh), dán lệnh rồi Enter.</li>
-            <li>Khởi động lại Claude Code, rồi nói: “dựng video theo mẫu … của Muse từ thư mục …”.</li>
+            <li>Mở PowerShell hoặc Terminal trên máy có cài Claude Code.</li>
+            <li>
+              Nếu trước đây đã kết nối bằng mã cũ, chạy trước: <code>claude mcp remove muse --scope user</code>
+            </li>
+            <li>Dán lệnh trên rồi Enter. Máy báo đã thêm (Added) server <code>muse</code> là xong.</li>
+            <li>
+              Kiểm tra: chạy <code>claude mcp list</code>, dòng <code>muse</code> phải có chữ “Connected”.
+            </li>
+            <li>Mở lại Claude Code (thư mục nào cũng được), gõ <code>/mcp</code> để thấy Muse.</li>
+            <li>
+              Nói với Claude: “Dựng video theo mẫu … của Muse từ thư mục …”. Câu có sẵn cho từng mẫu ở Tạo Video › Mẫu dựng.
+            </li>
           </ol>
         </div>
       )}

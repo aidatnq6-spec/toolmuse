@@ -18,7 +18,7 @@ describe("Claude connection codes", () => {
     const { user, cookie } = await member("thu@muse.vn");
     expect(await (await GET(req(cookie))).json()).toEqual({ allowed: true, hasKey: false, lastUsedAt: null, mcpUrl: "http://muse.local:3100/api/mcp" });
     const first = (await (await POST(req(cookie, "POST"))).json()) as { token: string; command: string };
-    expect(first.command).toBe(`claude mcp add --transport http muse http://muse.local:3100/api/mcp --header "Authorization: Bearer ${first.token}"`);
+    expect(first.command).toBe(`claude mcp add --scope user --transport http muse http://muse.local:3100/api/mcp --header "Authorization: Bearer ${first.token}"`);
     expect(JSON.stringify(await db.mcpKey.findMany())).not.toContain(first.token);
     expect((await userFromMcpToken(`Bearer ${first.token}`)) as { id: string }).toMatchObject({ id: user.id });
     expect((await db.mcpKey.findUniqueOrThrow({ where: { userId: user.id } })).lastUsedAt).not.toBeNull();
