@@ -100,7 +100,8 @@ export function buildOverlayAss(o: OverlayText, [width, height]: [number, number
   const rgb = (hex: string) => hexToAss(hex).slice(4); // BBGGRR
   const headFont = brand?.heading.family ?? SUBTITLE_FONT;
   const bodyFont = brand?.body.family ?? SUBTITLE_FONT;
-  const textColour = brand ? hexToAss(brand.text) : look.primary;
+  // The kit text colour is text ON its primary fill, so only the post box uses it; headlines over the photo stay white.
+  const textColour = brand && o.purpose === "post" ? hexToAss(brand.text) : look.primary;
   // A kit's post box is its primary colour at the same transparency as today's black box.
   const boxColour = brand && o.purpose === "post" ? `&H70${rgb(brand.primary)}` : look.outline;
   const backColour = brand && o.purpose === "post" ? boxColour : look.back;

@@ -108,13 +108,21 @@ describe("with a brand look", () => {
     }
   });
 
-  it("uses heading font, text colour, and primary/text for the ad box", () => {
+  it("uses heading font, white headline over the photo, and primary/text for the ad box", () => {
     const ass = buildOverlayAss({ purpose: "ad", position: "duoi", headline: "Giảm 50%", subline: "Mua ngay" }, [1080, 1080], look, fontsDir);
     expect(styleOf(ass, "Headline")[1]).toBe("Montserrat");
-    expect(styleOf(ass, "Headline")[3]).toBe(hexToAss(look.text));
+    expect(styleOf(ass, "Headline")[3]).toBe("&H00FFFFFF");
     expect(styleOf(ass, "Cta")[1]).toBe("Lexend");
     expect(styleOf(ass, "Cta")[5]).toBe(hexToAss(look.primary));
     expect(styleOf(ass, "Cta")[3]).toBe(hexToAss(look.text));
+  });
+
+  it("keeps the thumbnail headline white and uses the kit text colour only on the post box", () => {
+    const dark = { ...look, text: "#111111" };
+    const thumb = buildOverlayAss({ purpose: "thumbnail", position: "giua", headline: "Giảm 50%", subline: null }, [1920, 1080], dark, fontsDir);
+    expect(styleOf(thumb, "Headline")[3]).toBe("&H00FFFFFF");
+    const post = buildOverlayAss({ purpose: "post", position: "duoi", headline: "Nước sạch", subline: null }, [1080, 1350], dark, fontsDir);
+    expect(styleOf(post, "Headline")[3]).toBe(hexToAss("#111111"));
   });
 
   it("colours the thumbnail's second line with the accent", () => {
