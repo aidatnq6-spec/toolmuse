@@ -24,6 +24,8 @@ export const RenderSettingsSchema = z.object({
   keytext: z.boolean().default(true),
   /** "Chuyển cảnh": Cắt thẳng · Hòa mờ · Lướt ngang · Chớp trắng. */
   transition: z.enum(["cat", "hoa_mo", "luot", "chop"]).default("cat"),
+  /** Hiệu ứng âm thanh: whoosh on scene changes, pop on Keytext, shimmer on the CTA card. */
+  sfx: z.boolean().default(true),
 });
 
 export type Aspect = "9:16" | "16:9";
@@ -92,6 +94,8 @@ function keytextStyleLine(settings: RenderSettings, aspect: Aspect, look: BrandL
 
 const KEYTEXT_SECONDS = 1.2;
 const KEYTEXT_MIN_SECONDS = 0.6;
+/** The POP animation below reaches full size this long after a keytext appears. */
+export const KEYTEXT_POP_SECONDS = 0.15;
 const POP = String.raw`{\fscx80\fscy80\t(0,150,\fscx100\fscy100)\fad(0,150)}`;
 const fold = (s: string) => s.normalize("NFC").toLocaleLowerCase("vi-VN");
 
@@ -103,6 +107,43 @@ export type AssScene = {
   /** Phrases from the dialogue to show as Keytext. */
   keytexts?: string[];
 };
+
+type Span = { start: number; sceneEnd: number };
+
+/** Where each scene sits on the merged timeline (before speed-up); a scene ends where the next one starts. */
+function sceneSpans(scenes: AssScene[]): Span[] {
+  let offset = 0;
+  return scenes.map((scene, i) => {
+    const start = scene.start ?? offset;
+    offset = start + scene.durationSec;
+    return { start, sceneEnd: Math.min(start + scene.durationSec, scenes[i + 1]?.start ?? Infinity) };
+  });
+}
+
+/** Keytexts that fit in a scene: start and end before speed-up, in the order they are shown. */
+function placeKeytexts(scene: AssScene, { start, sceneEnd }: Span, settings: RenderSettings): { phrase: string; t0: number; t1: number }[] {
+  if (!(settings.keytext && scene.keytexts?.length && scene.dialogue)) return [];
+  // Spoken time is estimated from where the phrase sits in the line, like the subtitle timing.
+  const folded = fold(scene.dialogue);
+  let freeFrom = start;
+  const out: { phrase: string; t0: number; t1: number }[] = [];
+  const placed = scene.keytexts.map((phrase) => ({ phrase, index: folded.indexOf(fold(phrase)) })).filter((k) => k.index >= 0);
+  for (const { phrase, index } of placed.sort((a, b) => a.index - b.index)) {
+    // A phrase near the end of the line is moved earlier so it still fits in the scene.
+    const t0 = Math.max(start, Math.min(start + (scene.durationSec * index) / folded.length, sceneEnd - KEYTEXT_SECONDS));
+    const t1 = Math.min(t0 + KEYTEXT_SECONDS, sceneEnd);
+    if (t0 < freeFrom - 0.001 || t1 - t0 < KEYTEXT_MIN_SECONDS) continue;
+    out.push({ phrase, t0, t1 });
+    freeFrom = t1;
+  }
+  return out;
+}
+
+/** Start second of every keytext buildAss shows, on the video's final (sped-up) timeline, in order. */
+export function keytextTimes(scenes: AssScene[], settings: RenderSettings): number[] {
+  const spans = sceneSpans(scenes);
+  return scenes.flatMap((scene, i) => placeKeytexts(scene, spans[i], settings).map((k) => k.t0 / settings.speed));
+}
 
 export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: Aspect = "9:16", look: BrandLook | null = null): string {
   // Inline overrides use &HBBGGRR& (no alpha), unlike the style colours.
@@ -127,13 +168,11 @@ export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: A
   ];
 
   const events: string[] = [];
-  let offset = 0;
+  const spans = sceneSpans(scenes);
   let lineNo = 0;
   const at = (sec: number) => assTime(sec / settings.speed);
   for (const [i, scene] of scenes.entries()) {
-    const start = scene.start ?? offset;
-    // With a transition the next scene starts before this one ends: stop here so lines never stack.
-    const sceneEnd = Math.min(start + scene.durationSec, scenes[i + 1]?.start ?? Infinity);
+    const { start, sceneEnd } = spans[i];
     if (settings.subtitles) {
       const lines = splitLines(scene.dialogue);
       const total = lines.reduce((n, l) => n + l.length, 0);
@@ -146,21 +185,8 @@ export function buildAss(scenes: AssScene[], settings: RenderSettings, aspect: A
         t += len;
       }
     }
-    if (settings.keytext && scene.keytexts?.length && scene.dialogue) {
-      // Spoken time is estimated from where the phrase sits in the line, like the subtitle timing.
-      const folded = fold(scene.dialogue);
-      let freeFrom = start;
-      const placed = scene.keytexts.map((phrase) => ({ phrase, index: folded.indexOf(fold(phrase)) })).filter((k) => k.index >= 0);
-      for (const { phrase, index } of placed.sort((a, b) => a.index - b.index)) {
-        // A phrase near the end of the line is moved earlier so it still fits in the scene.
-        const t0 = Math.max(start, Math.min(start + (scene.durationSec * index) / folded.length, sceneEnd - KEYTEXT_SECONDS));
-        const t1 = Math.min(t0 + KEYTEXT_SECONDS, sceneEnd);
-        if (t0 < freeFrom - 0.001 || t1 - t0 < KEYTEXT_MIN_SECONDS) continue;
-        events.push(`Dialogue: 1,${at(t0)},${at(t1)},Keytext,,0,0,0,,${POP}${escapeAss(phrase).toLocaleUpperCase("vi-VN")}`);
-        freeFrom = t1;
-      }
-    }
-    offset = start + scene.durationSec;
+    for (const { phrase, t0, t1 } of placeKeytexts(scene, spans[i], settings))
+      events.push(`Dialogue: 1,${at(t0)},${at(t1)},Keytext,,0,0,0,,${POP}${escapeAss(phrase).toLocaleUpperCase("vi-VN")}`);
   }
   return [...header, ...events].join("\n") + "\n";
 }

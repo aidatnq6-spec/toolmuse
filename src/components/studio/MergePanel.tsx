@@ -18,6 +18,7 @@ type Settings = {
   useMusic: boolean;
   musicVolume: number;
   keytext: boolean;
+  sfx: boolean;
   transition: "cat" | "hoa_mo" | "luot" | "chop";
 };
 
@@ -50,6 +51,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
     useMusic: true,
     musicVolume: 0.15,
     keytext: true,
+    sfx: true,
     transition: "cat",
   });
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,6 +94,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
           ctaText: s.ctaText,
           speed: s.speed,
           keytext: s.keytext,
+          sfx: s.sfx,
           transition: s.transition,
           musicVolume: s.musicVolume,
           musicAssetId: s.useMusic && music ? music.id : undefined,
@@ -179,6 +182,13 @@ export function MergePanel({ data, refresh }: StudioProps) {
               options={[["cat", "Cắt thẳng"], ["hoa_mo", "Hòa mờ"], ["luot", "Lướt ngang"], ["chop", "Chớp trắng"]]}
               onChange={(v) => set("transition", v)}
             />
+          </div>
+          <div className={row}>
+            <span className={lbl}>Hiệu ứng âm thanh</span>
+            <div className="flex flex-col gap-1">
+              <Segmented value={s.sfx} options={OFF_ON} onChange={(v) => set("sfx", v)} />
+              <span className="text-[11px] text-muted">Tiếng vút khi chuyển cảnh, tiếng bụp khi hiện từ khóa</span>
+            </div>
           </div>
           <div className="flex flex-col gap-2">
             <span className={lbl}>Nhạc nền</span>

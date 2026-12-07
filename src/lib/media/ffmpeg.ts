@@ -6,6 +6,10 @@ import type { Aspect, RenderSettings } from "@/lib/media/subtitles";
 import { FONTS_DIR } from "@/lib/brand/fonts";
 import type { BrandLook } from "@/lib/brand/look";
 import { hexToFfmpeg } from "@/lib/brand/kits";
+import { CTA_SECONDS } from "@/lib/media/constants";
+import { SFX_DIR, SOUNDS, type SfxEvent } from "@/lib/media/sfx";
+
+export { CTA_SECONDS };
 
 const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe";
@@ -27,6 +31,18 @@ function run(bin: string, args: string[], cwd?: string): Promise<{ stdout: strin
 /** Runs ffmpeg; rejects with the tail of stderr. Resolves with stderr (useful for logs). */
 export const runFfmpeg = async (args: string[], cwd?: string): Promise<string> =>
   (await run(FFMPEG, ["-hide_banner", ...args], cwd)).stderr;
+
+const soundUsable = new Map<string, Promise<boolean>>();
+
+/** True when the file exists and ffprobe can read an audio stream from it; the answer is cached per path. */
+function isUsableSound(file: string): Promise<boolean> {
+  let known = soundUsable.get(file);
+  if (!known) {
+    known = existsSync(file) ? probe(file).then((i) => i.hasAudio, () => false) : Promise.resolve(false);
+    soundUsable.set(file, known);
+  }
+  return known;
+}
 
 export type ProbeInfo = { duration: number; hasAudio: boolean; audioStreams: number; width?: number; height?: number };
 
@@ -70,6 +86,10 @@ export type MergeInput = {
   logoPath?: string;
   /** "Cảnh kết kêu gọi mua": 2.5 s card made from this image with the text centred. */
   cta?: { imagePath: string; text: string };
+  /** Sound effects placed on the final timeline (planSfx); sounds whose file is missing or unreadable are skipped. */
+  sfx?: SfxEvent[];
+  /** Where the sound files live (default SFX_DIR); tests point it elsewhere. */
+  sfxDir?: string;
   aspect?: Aspect;
   settings: RenderSettings;
   out: string;
@@ -77,7 +97,6 @@ export type MergeInput = {
   onProgress?: (pct: number) => void;
 };
 
-export const CTA_SECONDS = 2.5;
 /** ffmpeg xfade type per "Chuyển cảnh" option; "cat" never reaches xfade (it uses concat). */
 /**
  * Holds the last frame so a clip's video lasts exactly `d` (its container length may come from longer audio):
@@ -174,6 +193,24 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
   if (logoPath) args.push("-i", resolve(logoPath));
   const ctaIndex = cta ? next++ : -1;
   if (cta) args.push("-loop", "1", "-t", String(CTA_SECONDS), "-i", resolve(cta.imagePath));
+  // One input per distinct sound file that exists on disk; a missing one is skipped (the render never fails for it).
+  const sfxInputs = new Map<string, { index: number; events: SfxEvent[] }>();
+  const sfxMissing = new Set<string>();
+  const sfxDir = input.sfxDir ?? SFX_DIR;
+  for (const ev of input.sfx ?? []) {
+    const known = sfxInputs.get(ev.sound);
+    if (known) known.events.push(ev);
+    else if (!sfxMissing.has(ev.sound)) {
+      const file = SOUNDS[ev.sound] ? resolve(sfxDir, SOUNDS[ev.sound].file) : null;
+      if (file && (await isUsableSound(file))) {
+        sfxInputs.set(ev.sound, { index: next++, events: [ev] });
+        args.push("-i", file);
+      } else {
+        sfxMissing.add(ev.sound);
+        console.warn(`[sfx] sound file missing or unreadable for "${ev.sound}", skipped`);
+      }
+    }
+  }
 
   const AFMT = "aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo";
   const silence = (d: string, label: string) => `anullsrc=r=48000:cl=stereo,atrim=duration=${d},aformat=sample_fmts=fltp[${label}]`;
@@ -232,6 +269,21 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
     v = "[vl]";
   }
   parts.push(`${v}format=yuv420p[vout]`);
+  if (sfxInputs.size) {
+    // Each event is delayed to its moment and set in level; the main audio defines the length (duration=first).
+    const labels: string[] = [];
+    for (const { index, events } of sfxInputs.values()) {
+      const src = events.length > 1 ? events.map((_, k) => `[sx${index}_${k}]`) : [`[${index}:a]`];
+      if (events.length > 1) parts.push(`[${index}:a]asplit=${events.length}${src.join("")}`);
+      events.forEach((ev, k) => {
+        const ms = Math.round(ev.at * 1000);
+        parts.push(`${src[k]}${AFMT},adelay=${ms}|${ms},volume=${ev.gainDb}dB[sf${index}_${k}]`);
+        labels.push(`[sf${index}_${k}]`);
+      });
+    }
+    parts.push(`${a}${labels.join("")}amix=inputs=${labels.length + 1}:duration=first:dropout_transition=0:normalize=0[asfx]`);
+    a = "[asfx]";
+  }
   if (musicPath) {
     parts.push(`[${musicIndex}:a]${AFMT},volume=${settings.musicVolume}[mus]`);
     parts.push(`${a}[mus]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[amix]`);

@@ -10,7 +10,8 @@ import { googleClient } from "@/lib/google/client";
 import { loadBrandLook } from "@/lib/brand/look";
 import { detectSpeechBounds, mergeScenes, probe, sceneStarts, transitionSeconds, type SpeechBounds } from "@/lib/media/ffmpeg";
 import { pickKeytexts } from "@/lib/media/keytext";
-import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
+import { planSfx, KEYTEXT_POP_SECONDS, type SfxEvent } from "@/lib/media/sfx";
+import { buildAss, keytextTimes, RenderSettingsSchema } from "@/lib/media/subtitles";
 import { ProjectConfigSchema } from "@/lib/project/options";
 import { getObject, projectKey, putObject } from "@/lib/storage";
 import { projectOf, registerHandler, type HandlerCtx } from "@/worker/runner";
@@ -88,6 +89,7 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
     // Muted scenes get neither subtitles nor keytext.
     const dialogues = scenes.map((s) => (s.muteOnMerge ? "" : s.dialogue));
     let assPath: string | undefined;
+    let keytextMoments: number[] = [];
     if ((settings.subtitles || settings.keytext) && dialogues.some((d) => d.trim())) {
       let keytexts: string[][] = [];
       if (settings.keytext) {
@@ -98,8 +100,20 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
       // Transitions overlap neighbouring scenes, so subtitles follow the merged timeline.
       const starts = sceneStarts(durations, transitionSeconds(settings.transition, durations));
       const subScenes = dialogues.map((dialogue, i) => ({ dialogue, durationSec: durations[i], start: starts[i], keytexts: keytexts[i] }));
+      // Sound moments come from the same placement as the ASS, so a pop lands when the keytext reaches full size.
+      keytextMoments = keytextTimes(subScenes, settings).map((t0) => t0 + KEYTEXT_POP_SECONDS);
       assPath = join(dir, "subs.ass");
       writeFileSync(assPath, buildAss(subScenes, settings, aspect, look), "utf8");
+    }
+
+    // Planned here, not in mergeScenes: the AI-picked keytexts and the trimmed durations are only known in this handler,
+    // and these are the same durations mergeScenes renders (it probes the same clips with the same trim).
+    let sfx: SfxEvent[] | undefined;
+    if (settings.sfx) {
+      const d = durations.map((x) => Math.max(0.1, x));
+      const t = transitionSeconds(settings.transition, d);
+      const scenesEnd = (d.reduce((a, b) => a + b, 0) - (d.length - 1) * t) / settings.speed;
+      sfx = planSfx({ durations: d, transition: settings.transition, t, speed: settings.speed, keytextMoments, ctaStart: ctaImage ? scenesEnd : null });
     }
 
     const out = join(dir, "out.mp4");
@@ -114,6 +128,7 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
       musicPath,
       logoPath,
       cta: ctaImage ? { imagePath: ctaImage, text: settings.ctaText } : undefined,
+      sfx,
       aspect,
       settings,
       out,
