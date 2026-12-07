@@ -128,6 +128,7 @@ export function BrandSettings() {
             setEditing(null);
             await load();
           }}
+          onChanged={load}
           onCancel={() => setEditing(null)}
         />
       ) : (

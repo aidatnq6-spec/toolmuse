@@ -47,6 +47,7 @@ export function KitForm({
   uploaded,
   onFontUploaded,
   onSaved,
+  onChanged,
   onCancel,
 }: {
   kit: KitDTO | null;
@@ -54,6 +55,8 @@ export function KitForm({
   uploaded: FontDTO[];
   onFontUploaded: (f: FontDTO) => void;
   onSaved: () => Promise<void> | void;
+  /** The kit list changed but the form stays open (a new kit was created, its logo not yet). */
+  onChanged: () => Promise<void> | void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(kit?.name ?? "");
@@ -66,6 +69,7 @@ export function KitForm({
   const [removeLogo, setRemoveLogo] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const fontInput = useRef<HTMLInputElement>(null);
   const uploadFor = useRef<"heading" | "body">("heading");
 
@@ -100,13 +104,22 @@ export function KitForm({
     setError("");
     try {
       const body = { name: name.trim(), primary, accent, text, headingFont, bodyFont };
-      let id = kit?.id;
+      let id = kit?.id ?? createdId;
       if (id) await api(`/api/brand/kits/${id}`, jsonInit("PATCH", body));
-      else id = (await api<{ id: string }>("/api/brand/kits", jsonInit("POST", body))).id;
+      else {
+        id = (await api<{ id: string }>("/api/brand/kits", jsonInit("POST", body))).id;
+        // Remember it so a retry after a failed logo edits this kit instead of creating a second one.
+        setCreatedId(id);
+        await onChanged();
+      }
       if (logoFile) {
         const fd = new FormData();
         fd.append("file", logoFile);
-        await api(`/api/brand/kits/${id}/logo`, { method: "POST", body: fd });
+        try {
+          await api(`/api/brand/kits/${id}/logo`, { method: "POST", body: fd });
+        } catch (e) {
+          throw new Error(`Đã lưu thương hiệu nhưng chưa tải được logo: ${e instanceof Error ? e.message : "lỗi không rõ"}`);
+        }
       } else if (removeLogo && kit?.logoUrl) {
         await api(`/api/brand/kits/${id}/logo`, { method: "DELETE" });
       }
