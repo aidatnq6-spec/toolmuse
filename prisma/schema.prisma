@@ -62,6 +62,8 @@ model User {
   mcpKey       McpKey?
   orders       Order[]
   entitlements Entitlement[]
+  brandKits    BrandKit[]
+  brandFonts   BrandFont[]
 }
 
 model Session {
@@ -103,6 +105,8 @@ model Project {
   builds      Build[]
   /// Set when the project is a build on the user's build machine (a "Mẫu dựng"), not the Studio pipeline.
   buildTemplateId String?
+  brandKitId  String?
+  brandKit    BrandKit? @relation(fields: [brandKitId], references: [id], onDelete: SetNull)
 
   @@index([userId])
 }
@@ -453,6 +457,9 @@ model ImageSet {
   count        Int
   withText     Boolean
   textPosition String           @default("duoi")
+  useLogo      Boolean          @default(true)
+  brandKitId   String?
+  brandKit     BrandKit?        @relation(fields: [brandKitId], references: [id], onDelete: SetNull)
   /// The ideas step (one Gemini text call); each image has its own status.
   status       StepStatus       @default(queued)
   error        String?
@@ -493,4 +500,37 @@ model GeneratedImage {
   jobs         Job[]
 
   @@unique([setId, index])
+}
+
+/// A user's brand: logo, three colours and two fonts. FontRef = "bundled:<id>" or "upload:<BrandFont.id>".
+model BrandKit {
+  id          String     @id @default(cuid())
+  userId      String
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  isDefault   Boolean    @default(false)
+  logoKey     String?
+  primary     String
+  accent      String
+  text        String
+  headingFont String
+  bodyFont    String
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  projects    Project[]
+  imageSets   ImageSet[]
+
+  @@unique([userId, name])
+}
+
+model BrandFont {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  family     String
+  storageKey String
+  fileName   String
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
 }

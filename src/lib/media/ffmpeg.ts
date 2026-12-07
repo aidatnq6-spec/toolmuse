@@ -1,12 +1,14 @@
 import { spawn } from "node:child_process";
-import { copyFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Aspect, RenderSettings } from "@/lib/media/subtitles";
+import { FONTS_DIR } from "@/lib/brand/fonts";
+import type { BrandLook } from "@/lib/brand/look";
+import { hexToFfmpeg } from "@/lib/brand/kits";
 
 const FFMPEG = process.env.FFMPEG_PATH ?? "ffmpeg";
 const FFPROBE = process.env.FFPROBE_PATH ?? "ffprobe";
-const FONTS_DIR = resolve(process.cwd(), "assets/fonts");
 
 function run(bin: string, args: string[], cwd?: string): Promise<{ stdout: string; stderr: string }> {
   return new Promise((ok, fail) => {
@@ -37,9 +39,10 @@ export async function probe(path: string): Promise<ProbeInfo> {
 }
 
 /** Work dir holding subs.ass and fonts/, so filter arguments never contain Windows drive paths. */
-function workDir(assPath?: string): string {
+function workDir(assPath?: string, fontsFrom?: string): string {
   const dir = mkdtempSync(join(tmpdir(), "muse-render-"));
   cpSync(FONTS_DIR, join(dir, "fonts"), { recursive: true });
+  if (fontsFrom && existsSync(fontsFrom)) cpSync(fontsFrom, join(dir, "fonts"), { recursive: true });
   if (assPath) copyFileSync(assPath, join(dir, "subs.ass"));
   return dir;
 }
@@ -59,6 +62,10 @@ export type MergeInput = {
   /** Per-clip "Tắt tiếng khi ghép". */
   mute?: boolean[];
   assPath?: string;
+  /** Brand kit colours and fonts for the CTA card (the subtitles get theirs through buildAss). */
+  look?: BrandLook | null;
+  /** Dir holding the kit's font files (what loadBrandLook filled); copied into the work dir's fonts/. */
+  fontsFrom?: string;
   musicPath?: string;
   logoPath?: string;
   /** "Cảnh kết kêu gọi mua": 2.5 s card made from this image with the text centred. */
@@ -131,8 +138,23 @@ export function ctaLayout(text: string, W: number, H: number): { lines: string[]
   return { lines, fontSize: Math.min(base, Math.floor((W * 0.9) / (longest * 0.6))) };
 }
 
+/** The CTA card filter chain for input `index`. Without a look it is the original black-dim + white text card. */
+export function ctaCardFilter(index: number, W: number, H: number, text: string, look: BrandLook | null): string {
+  const { lines, fontSize } = ctaLayout(text, W, H);
+  const spacing = Math.round(fontSize * 0.25);
+  const base = `[${index}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,`;
+  const tail = `format=yuv420p,trim=duration=${CTA_SECONDS},setpts=PTS-STARTPTS[cv]`;
+  const draw = (file: string, colour: string) =>
+    `drawtext=fontfile=fonts/${file}:textfile=cta.txt:expansion=none:text_align=C:line_spacing=${spacing}:fontcolor=${colour}:fontsize=${fontSize}:borderw=5:bordercolor=black:x=(w-text_w)/2:y=(h-text_h)/2,`;
+  if (!look) return `${base}drawbox=x=0:y=0:w=iw:h=ih:color=black@0.4:t=fill,${draw("BeVietnamPro-Bold.ttf", "white")}${tail}`;
+  // Band behind the text: the text block plus 0.6 font size above and below.
+  const block = lines.length * fontSize + (lines.length - 1) * spacing;
+  const band = Math.round(block + 2 * 0.6 * fontSize);
+  return `${base}drawbox=x=0:y=(ih-${band})/2:w=iw:h=${band}:color=${hexToFfmpeg(look.primary)}@0.85:t=fill,${draw(look.heading.drawFile, hexToFfmpeg(look.text))}${tail}`;
+}
+
 export async function mergeScenes(input: MergeInput): Promise<void> {
-  const { clips, audio = [], trim = [], mute = [], assPath, musicPath, logoPath, cta, aspect = "9:16", settings, out, onProgress } = input;
+  const { clips, audio = [], trim = [], mute = [], assPath, look = null, fontsFrom, musicPath, logoPath, cta, aspect = "9:16", settings, out, onProgress } = input;
   const [W, H] = SIZE[aspect];
   const infos = await Promise.all(clips.map(probe));
   const args: string[] = ["-y", "-nostats", "-progress", "pipe:1"];
@@ -198,10 +220,7 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
   let v = "[vs]";
   let a = "[as]";
   if (cta) {
-    const { fontSize } = ctaLayout(cta.text, W, H);
-    parts.push(
-      `[${ctaIndex}:v]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1,fps=30,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.4:t=fill,drawtext=fontfile=fonts/BeVietnamPro-Bold.ttf:textfile=cta.txt:expansion=none:text_align=C:line_spacing=${Math.round(fontSize * 0.25)}:fontcolor=white:fontsize=${fontSize}:borderw=5:bordercolor=black:x=(w-text_w)/2:y=(h-text_h)/2,format=yuv420p,trim=duration=${CTA_SECONDS},setpts=PTS-STARTPTS[cv]`,
-    );
+    parts.push(ctaCardFilter(ctaIndex, W, H, cta.text, look));
     parts.push(silence(String(CTA_SECONDS), "ca"));
     parts.push(`[vs][as][cv][ca]concat=n=2:v=1:a=1[vj][aj]`);
     v = "[vj]";
@@ -229,7 +248,7 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
   );
 
   const totalSec = sceneSeconds / settings.speed + (cta ? CTA_SECONDS : 0);
-  const dir = workDir(assPath);
+  const dir = workDir(assPath, fontsFrom);
   if (cta) writeFileSync(join(dir, "cta.txt"), ctaLayout(cta.text, W, H).lines.join("\n"), "utf8");
   try {
     await runWithProgress(["-hide_banner", ...args], dir, (sec) => onProgress?.(Math.min(99, Math.round((sec / totalSec) * 100))));

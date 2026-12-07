@@ -2,8 +2,10 @@ import { describe, it, expect, beforeAll } from "vitest";
 import { mkdtempSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter, ctaLayout, measureLoudness, transitionSeconds, sceneStarts } from "@/lib/media/ffmpeg";
+import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter, ctaLayout, measureLoudness, transitionSeconds, sceneStarts, ctaCardFilter } from "@/lib/media/ffmpeg";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
+import type { BrandLook } from "@/lib/brand/look";
+import { mkdirSync, copyFileSync } from "node:fs";
 
 const dir = mkdtempSync(join(tmpdir(), "muse-ff-"));
 const p = (f: string) => join(dir, f);
@@ -197,3 +199,51 @@ describe("ctaLayout keeps every letter", () => {
   });
 });
 
+
+describe("brand look in the merge", () => {
+  const look: BrandLook = {
+    kitName: "K",
+    primary: "#112233",
+    accent: "#F9B800",
+    text: "#FFFFFF",
+    heading: { family: "Montserrat", files: ["Montserrat-Regular.ttf", "Montserrat-Bold.ttf"], drawFile: "Montserrat-Bold.ttf" },
+    body: { family: "Lexend", files: ["Lexend-Regular.ttf", "Lexend-Bold.ttf"], drawFile: "Lexend-Bold.ttf" },
+    logo: null,
+  };
+
+  it("keeps today's CTA filter exactly when there is no look", () => {
+    expect(ctaCardFilter(3, 1080, 1920, "Mua ngay", null)).toBe(
+      "[3:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1,fps=30,drawbox=x=0:y=0:w=iw:h=ih:color=black@0.4:t=fill,drawtext=fontfile=fonts/BeVietnamPro-Bold.ttf:textfile=cta.txt:expansion=none:text_align=C:line_spacing=22:fontcolor=white:fontsize=87:borderw=5:bordercolor=black:x=(w-text_w)/2:y=(h-text_h)/2,format=yuv420p,trim=duration=2.5,setpts=PTS-STARTPTS[cv]",
+    );
+  });
+
+  it("paints a primary-colour band and draws the CTA in the kit heading font and text colour", () => {
+    const f = ctaCardFilter(3, 1080, 1920, "Mua ngay", look);
+    expect(f).toContain("fontfile=fonts/Montserrat-Bold.ttf");
+    expect(f).toContain("fontcolor=0xFFFFFF");
+    // one line of 87 px: band = 87 + 2 * 0.6 * 87, centred
+    expect(f).toContain("drawbox=x=0:y=(ih-191)/2:w=iw:h=191:color=0x112233@0.85:t=fill");
+    expect(f.indexOf("drawbox=x=0:y=(ih")).toBeLessThan(f.indexOf("drawtext"));
+  });
+
+  it("renders the CTA card and subtitles with kit fonts, including an uploaded font dir, without missing glyphs", async () => {
+    const fontsFrom = p("kit-fonts");
+    mkdirSync(fontsFrom, { recursive: true });
+    copyFileSync(join(process.cwd(), "assets/fonts/Lexend-Regular.ttf"), join(fontsFrom, "Mine.ttf"));
+    const own: BrandLook = { ...look, heading: { family: "Montserrat", files: ["Mine.ttf"], drawFile: "Mine.ttf" } };
+    const ass = buildAss([{ dialogue: "Đẹp quá trời luôn á", durationSec: 2, keytexts: ["đẹp quá"] }], settings, "9:16", own);
+    writeFileSync(p("kit.ass"), ass);
+    await mergeScenes({
+      clips: [p("b.mp4")],
+      assPath: p("kit.ass"),
+      cta: { imagePath: p("product.png"), text: "Bấm giỏ hàng mua ngay" },
+      look: own,
+      fontsFrom,
+      settings,
+      out: p("kit.mp4"),
+    });
+    const info = await probe(p("kit.mp4"));
+    expect(info.duration).toBeGreaterThan(4.2);
+    expect(info.duration).toBeLessThan(4.8);
+  }, 120_000);
+});

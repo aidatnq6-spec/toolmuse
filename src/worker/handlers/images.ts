@@ -1,7 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import sharp from "sharp";
 import type { Job } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import { loadBrandLook } from "@/lib/brand/look";
 import { env } from "@/lib/env";
 import { googleClient } from "@/lib/google/client";
 import { UserError } from "@/lib/google/errors";
@@ -59,14 +63,29 @@ type LoadedImage = NonNullable<Awaited<ReturnType<typeof loadImage>>>;
 async function overlay(image: LoadedImage, base: Buffer): Promise<Buffer> {
   const set = image.set;
   const logoAsset = set.assets.find((a) => a.kind === "logo");
-  return renderOverlay(base, {
-    purpose: set.purpose as Purpose,
-    position: (image.textPosition ?? set.textPosition) as TextPosition,
-    headline: set.withText ? image.headline : null,
-    subline: set.withText ? image.subline : null,
-    logo: logoAsset ? await getObject(logoAsset.storageKey) : null,
-    aspect: set.aspectRatio as ImageAspect,
-  });
+  const fontsDir = mkdtempSync(join(tmpdir(), "muse-brand-"));
+  try {
+    const look = await loadBrandLook(set.brandKitId, set.userId, fontsDir);
+    return await renderOverlay(base, {
+      purpose: set.purpose as Purpose,
+      position: (image.textPosition ?? set.textPosition) as TextPosition,
+      headline: set.withText ? image.headline : null,
+      subline: set.withText ? image.subline : null,
+      logo: set.useLogo ? (logoAsset ? await getObject(logoAsset.storageKey) : (look?.logo ?? null)) : null,
+      aspect: set.aspectRatio as ImageAspect,
+      look,
+      fontsDir,
+    });
+  } finally {
+    rmSync(fontsDir, { recursive: true, force: true });
+  }
+}
+
+/** True when the set uses a brand kit that has a logo to put on the image. */
+async function hasKitLogo(set: LoadedImage["set"]): Promise<boolean> {
+  if (!set.useLogo || !set.brandKitId) return false;
+  const kit = await db.brandKit.findFirst({ where: { id: set.brandKitId, userId: set.userId }, select: { logoKey: true } });
+  return Boolean(kit?.logoKey);
 }
 
 /**
@@ -114,7 +133,7 @@ export async function handleImageGen(job: Job, ctx: HandlerCtx): Promise<void> {
   const baseKey = imageSetKey(job.userId, set.id, `images/${image.index}/base-${randomUUID()}.png`);
   await putObject(baseKey, base, "image/png");
   let outputKey = baseKey;
-  if (set.withText || set.assets.some((a) => a.kind === "logo")) {
+  if (set.withText || (set.useLogo && (set.assets.some((a) => a.kind === "logo") || (await hasKitLogo(set))))) {
     outputKey = imageSetKey(job.userId, set.id, `images/${image.index}/out-${randomUUID()}.png`);
     await putObject(outputKey, await overlay(image, base), "image/png");
   }

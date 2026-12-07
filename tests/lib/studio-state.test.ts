@@ -9,6 +9,7 @@ const scene = (i: number, imageStatus: StepStatus, videoStatus: StepStatus): Sce
 
 const dto = (scenes: SceneDTO[], renderStatus?: StepStatus): ProjectStatusDTO => ({
   project: { id: "p", title: "P", status: "draft", config: {}, configValid: true, globalStyle: "", hasProduct: true },
+  brandKit: null,
   assets: [],
   scenes,
   renders: renderStatus ? [{ id: "r", status: renderStatus, caption: null, hashtags: [], progress: 0, expired: false, review: { status: "pending", note: null, reviewedAt: null }, posts: [], publishTargets: [], createdAt: "" }] : [],

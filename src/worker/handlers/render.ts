@@ -7,6 +7,7 @@ import { env } from "@/lib/env";
 import { UserError } from "@/lib/google/errors";
 import { captionRender } from "@/lib/google/caption";
 import { googleClient } from "@/lib/google/client";
+import { loadBrandLook } from "@/lib/brand/look";
 import { detectSpeechBounds, mergeScenes, probe, sceneStarts, transitionSeconds, type SpeechBounds } from "@/lib/media/ffmpeg";
 import { pickKeytexts } from "@/lib/media/keytext";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
@@ -74,7 +75,14 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
       return asset ? download(asset.storageKey, name) : undefined;
     };
     const musicPath = settings.musicAssetId ? await assetPath({ id: settings.musicAssetId, kind: "music" }, "music") : undefined;
-    const logoPath = settings.logoAssetId ? await assetPath({ id: settings.logoAssetId, kind: "logo" }, "logo.png") : undefined;
+    // The kit is optional: with none (or a deleted one) look is null and everything renders as before.
+    const fontsFrom = join(dir, "brand-fonts");
+    const look = await loadBrandLook(project.brandKitId, job.userId, fontsFrom);
+    let logoPath = settings.logoAssetId ? await assetPath({ id: settings.logoAssetId, kind: "logo" }, "logo.png") : undefined;
+    if (!logoPath && !settings.logoAssetId && settings.useBrandLogo && look?.logo) {
+      logoPath = join(dir, "brand-logo.png");
+      writeFileSync(logoPath, look.logo);
+    }
     const ctaImage = settings.ctaEnd ? await assetPath({ kind: "product" }, "cta.jpg") : undefined;
 
     // Muted scenes get neither subtitles nor keytext.
@@ -91,7 +99,7 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
       const starts = sceneStarts(durations, transitionSeconds(settings.transition, durations));
       const subScenes = dialogues.map((dialogue, i) => ({ dialogue, durationSec: durations[i], start: starts[i], keytexts: keytexts[i] }));
       assPath = join(dir, "subs.ass");
-      writeFileSync(assPath, buildAss(subScenes, settings, aspect), "utf8");
+      writeFileSync(assPath, buildAss(subScenes, settings, aspect, look), "utf8");
     }
 
     const out = join(dir, "out.mp4");
@@ -101,6 +109,8 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
       trim,
       mute: scenes.map((s) => s.muteOnMerge),
       assPath,
+      look,
+      fontsFrom,
       musicPath,
       logoPath,
       cta: ctaImage ? { imagePath: ctaImage, text: settings.ctaText } : undefined,

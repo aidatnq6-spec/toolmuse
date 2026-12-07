@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { resolveKitChoice } from "@/lib/brand/kits";
+import { brandError } from "@/lib/brand/respond";
 import { withUser } from "@/lib/http";
 
-const Body = z.object({ title: z.string().trim().max(120).optional() });
+const Body = z.object({ title: z.string().trim().max(120).optional(), brandKitId: z.string().nullable().optional() });
 
 export const GET = (req: Request) =>
   withUser(req, async (user) => {
@@ -18,6 +20,11 @@ export const POST = (req: Request) =>
   withUser(req, async (user) => {
     const body = Body.safeParse(await req.json().catch(() => ({})));
     const title = (body.success && body.data.title) || `Video ${new Date().toLocaleDateString("vi-VN")}`;
-    const project = await db.project.create({ data: { userId: user.id, title, config: {} } });
-    return Response.json({ id: project.id });
+    try {
+      const brandKitId = await resolveKitChoice(user.id, body.success ? body.data.brandKitId : undefined);
+      const project = await db.project.create({ data: { userId: user.id, title, config: {}, brandKitId } });
+      return Response.json({ id: project.id });
+    } catch (e) {
+      return brandError(e);
+    }
   });

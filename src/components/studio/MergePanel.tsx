@@ -28,6 +28,9 @@ export function MergePanel({ data, refresh }: StudioProps) {
   const id = data.project.id;
   const music = data.assets.find((a) => a.kind === "music");
   const logo = data.assets.find((a) => a.kind === "logo");
+  // With no logo of its own the project can still show its brand kit's.
+  const kitLogo = !logo && data.brandKit?.hasLogo ? data.brandKit : null;
+  const hasLogo = !!logo || !!kitLogo;
   // The end card shows the first product photo, so it needs one.
   const hasProductPhoto = data.assets.some((a) => a.kind === "product");
   const latest = data.renders[0];
@@ -93,6 +96,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
           musicVolume: s.musicVolume,
           musicAssetId: s.useMusic && music ? music.id : undefined,
           logoAssetId: s.useLogo && logo ? logo.id : undefined,
+          useBrandLogo: s.useLogo,
         }),
       ),
     );
@@ -152,8 +156,8 @@ export function MergePanel({ data, refresh }: StudioProps) {
           {s.ctaEnd && hasProductPhoto && <input className={inputClass} value={s.ctaText} maxLength={60} onChange={(e) => set("ctaText", e.target.value)} />}
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={s.useLogo && !!logo} disabled={!logo} onChange={(e) => set("useLogo", e.target.checked)} className="accent-accent" />
-              Logo shop ở góc video
+              <input type="checkbox" checked={s.useLogo && hasLogo} disabled={!hasLogo} onChange={(e) => set("useLogo", e.target.checked)} className="accent-accent" />
+              {kitLogo ? `Logo của thương hiệu ${kitLogo.name}` : "Logo shop ở góc video"}
             </label>
             <label className="cursor-pointer rounded-lg border border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent">
               {busy === "logo" ? <Spinner /> : logo ? "Đổi logo (PNG)" : "Tải logo (PNG nền trong)"}

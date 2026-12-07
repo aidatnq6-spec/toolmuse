@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { brandPromptBlock } from "@/lib/brand/handoff-text";
 import type { ClaimedBuild } from "@/runner/client";
 
 export const RESULT_FILE = "muse-result.json";
@@ -9,6 +10,7 @@ export function buildPrompt(b: ClaimedBuild, input: "footage" | "script", workDi
   let p = input === "footage" ? `${b.starterPrompt} ${folder ?? ""}`.trimEnd() : `${b.starterPrompt}\n${script ?? ""}`.trimEnd();
   if (input === "footage" && script) p += `\n\nKịch bản:\n${script}`;
   if (note) p += `\n\nGhi chú của người dùng: ${note}`;
+  if (b.brand) p += `\n\n${brandPromptBlock(b.brand)}`;
   const resultPath = join(workDir, RESULT_FILE);
   return `${p}
 

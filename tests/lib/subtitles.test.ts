@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildAss, splitLines, assTime, RenderSettingsSchema } from "@/lib/media/subtitles";
+import type { BrandLook } from "@/lib/brand/look";
 
 const settings = RenderSettingsSchema.parse({ subtitles: true, fontSize: "vua", position: "duoi", musicVolume: 0.15, speed: 1, subtitleStyle: "co_dien" });
 const dialogueEvents = (ass: string) => ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
@@ -159,5 +160,35 @@ describe("buildAss start times and keytext", () => {
   it("divides keytext times by the playback speed", () => {
     const ass = buildAss([{ dialogue: "Giá 99k", durationSec: 5, keytexts: ["Giá"] }], s({ speed: 1.25 }));
     expect(kt(ass)[0]).toContain("0:00:00.00,0:00:00.96");
+  });
+});
+
+describe("buildAss with a brand look", () => {
+  const look: BrandLook = {
+    kitName: "K",
+    primary: "#112233",
+    accent: "#F9B800",
+    text: "#FFFFFF",
+    heading: { family: "Montserrat", files: ["Montserrat-Regular.ttf", "Montserrat-Bold.ttf"], drawFile: "Montserrat-Bold.ttf" },
+    body: { family: "Lexend", files: ["Lexend-Regular.ttf", "Lexend-Bold.ttf"], drawFile: "Lexend-Bold.ttf" },
+    logo: null,
+  };
+  const styleOf = (ass: string, name: string) => ass.split("\n").find((l) => l.startsWith(`Style: ${name},`))!.slice(7).split(",");
+  const scenes = [{ dialogue: "Một hai ba. Bốn năm sáu. Bảy tám chín", durationSec: 6, keytexts: ["bốn năm"] }];
+  const tiktok = RenderSettingsSchema.parse({ subtitleStyle: "tiktok" });
+
+  it("is unchanged without a look", () => {
+    expect(buildAss(scenes, tiktok, "9:16", null)).toBe(buildAss(scenes, tiktok));
+    expect(buildAss(scenes, tiktok, "16:9", null)).toBe(buildAss(scenes, tiktok, "16:9"));
+  });
+
+  it("uses the kit fonts and accent", () => {
+    const ass = buildAss(scenes, tiktok, "9:16", look);
+    expect(styleOf(ass, "Default")[1]).toBe("Lexend");
+    expect(styleOf(ass, "Keytext")[1]).toBe("Montserrat");
+    expect(styleOf(ass, "Keytext")[3]).toBe("&H0000B8F9");
+    expect(styleOf(ass, "Keytext")[4]).toBe("&H0000B8F9");
+    expect(ass).toContain(String.raw`{\c&H00B8F9&}`);
+    expect(ass).not.toContain(String.raw`{\c&H00D7FF&}`);
   });
 });

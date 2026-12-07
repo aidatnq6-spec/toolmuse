@@ -7,6 +7,7 @@ import { POST as heartbeat } from "@/app/api/runner/heartbeat/route";
 import { db } from "@/lib/db";
 import { getBuildView } from "@/lib/build/status";
 import { newRunnerToken } from "@/lib/build/runner-auth";
+import { createKit } from "@/lib/brand/kits";
 import { resetDb } from "../helpers/db";
 import { authedUser, ctx } from "../helpers/auth";
 import { bearer, concept02, machine } from "../helpers/build";
@@ -36,10 +37,20 @@ describe("POST /api/runner/claim", () => {
     const res = await claimAs(a.token);
     expect(res.status).toBe(200);
     const { build } = await res.json();
-    expect(build).toEqual({ id: old.id, projectId: old.projectId, templateId: concept02.id, starterPrompt: concept02.starterPrompt, input: { folder: "E:\DEMO 03" } });
+    expect(build).toEqual({ id: old.id, projectId: old.projectId, templateId: concept02.id, starterPrompt: concept02.starterPrompt, input: { folder: "E:\DEMO 03" }, brand: null });
     const row = await db.build.findUniqueOrThrow({ where: { id: old.id } });
     expect(row).toMatchObject({ status: "running", runnerId: a.runner.id });
     expect(row.startedAt).not.toBeNull();
+  });
+
+  it("carries the project's brand kit in the claim", async () => {
+    const a = await setup();
+    const q = await a.queue();
+    const kit = await createKit(a.user.id, { name: "Chú Nâu", primary: "#112233", accent: "#F9B800", text: "#FFFFFF", headingFont: "bundled:lexend", bodyFont: "bundled:be-vietnam-pro" });
+    await db.project.update({ where: { id: q.projectId }, data: { brandKitId: kit.id } });
+    const { build } = await (await claimAs(a.token)).json();
+    expect(build.brand).toMatchObject({ ten: "Chú Nâu", mau_nhan: "#F9B800", logo: null });
+    expect(build.brand.font_tieu_de.link).toContain("/api/brand/fonts/bundled/Lexend-Regular.ttf");
   });
 
   it("never hands out another user's build; 204 when idle; 409 while busy", async () => {

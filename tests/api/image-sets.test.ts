@@ -7,6 +7,7 @@ import { POST as regenerate } from "@/app/api/images/[imageId]/regenerate/route"
 import { PUT as editText } from "@/app/api/images/[imageId]/text/route";
 import { db } from "@/lib/db";
 import { saveUserKey } from "@/lib/apikey";
+import { createKit } from "@/lib/brand/kits";
 import { stopQueue } from "@/lib/jobs/queue";
 import { headObject, putObject } from "@/lib/storage";
 import { resetDb } from "../helpers/db";
@@ -67,6 +68,30 @@ describe("POST /api/image-sets", () => {
     const jobs = await db.job.findMany();
     expect(jobs).toHaveLength(1);
     expect(jobs[0]).toMatchObject({ type: "image_ideas", imageSetId: id, projectId: null, status: "queued" });
+  });
+
+  const kitInput = { name: "K", primary: "#112233", accent: "#F9B800", text: "#FFFFFF", headingFont: "bundled:montserrat", bodyFont: "bundled:lexend" };
+
+  it("stores the chosen kit and useLogo on the set; no kit given means the default, null means none", async () => {
+    const { cookie, user: u } = await user();
+    const a = await createKit(u.id, kitInput);
+    const b = await createKit(u.id, { ...kitInput, name: "B" });
+    await db.brandKit.update({ where: { id: a.id }, data: { isDefault: true } });
+    const get = async (extra: object) => db.imageSet.findUniqueOrThrow({ where: { id: (await (await send(cookie, { ...DATA, ...extra })).json()).id } });
+    expect(await get({})).toMatchObject({ brandKitId: a.id, useLogo: true });
+    expect(await get({ brandKitId: b.id, useLogo: false })).toMatchObject({ brandKitId: b.id, useLogo: false });
+    expect(await get({ brandKitId: null })).toMatchObject({ brandKitId: null });
+  });
+
+  it("another user's kit gives 404 and stores nothing", async () => {
+    const { cookie } = await user();
+    const other = await user(true, "c@d.vn");
+    const kit = await createKit(other.user.id, kitInput);
+    const res = await send(cookie, { ...DATA, brandKitId: kit.id });
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("Không tìm thấy thương hiệu");
+    expect(await db.imageSet.count()).toBe(0);
+    expect(await db.job.count()).toBe(0);
   });
 
   it("refuses an aspect the purpose does not offer, a count outside 3–5 and too many photos", async () => {

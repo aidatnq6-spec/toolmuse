@@ -1,9 +1,10 @@
 /** Cài đặt is split into tabs; old #section links still land on the right one. Safe to import from client components. */
-export type SettingsTab = "tai-khoan" | "khoa-api" | "dang-tu-dong" | "dung-theo-mau";
+export type SettingsTab = "tai-khoan" | "khoa-api" | "dang-tu-dong" | "thuong-hieu" | "dung-theo-mau";
 export const SETTINGS_TAB_LABEL: Record<SettingsTab, string> = {
   "tai-khoan": "Tài khoản",
   "khoa-api": "Khóa API",
   "dang-tu-dong": "Đăng tự động",
+  "thuong-hieu": "Thương hiệu",
   "dung-theo-mau": "Dựng theo mẫu",
 };
 
@@ -13,6 +14,7 @@ const SECTION_TAB = {
   "khoa-google": "khoa-api",
   "khoa-openrouter": "khoa-api",
   "dang-tu-dong": "dang-tu-dong",
+  "thuong-hieu": "thuong-hieu",
   "ket-noi-claude": "dung-theo-mau",
   "mau-cua-toi": "dung-theo-mau",
   "may-dung": "dung-theo-mau",

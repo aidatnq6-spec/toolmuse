@@ -40,7 +40,7 @@ Mỗi người có một mã. Tạo mã mới làm Claude đang dùng mã cũ m�
 | Công cụ | Việc |
 |---|---|
 | `danh_sach_mau` | Các mẫu dùng được: mẫu chung đang bật và mẫu riêng của mình, kèm phiên bản, đầu vào và "máy cần". |
-| `bat_dau_dung` | Tạo dự án và việc dựng. Trả về link tải zip (sha256, link hết hạn sau vài phút), `thu_muc_cache` = `~/muse-mau/<slug>/<version>`, `lenh_mo_dau`, `may_can`, `buoc_tiep`. |
+| `bat_dau_dung` | Tạo dự án và việc dựng. Đối số `thuong_hieu` (tùy chọn): tên hoặc id thương hiệu của người dùng; bỏ trống = thương hiệu mặc định, `"khong"` = không dùng thương hiệu; không tìm thấy thì báo "Không tìm thấy thương hiệu". Trả về link tải zip (sha256, link hết hạn sau vài phút), `thu_muc_cache` = `~/muse-mau/<slug>/<version>`, `lenh_mo_dau`, `may_can`, `buoc_tiep`, và `thuong_hieu` (tên, màu chính/nhấn/chữ, link font tiêu đề và nội dung, link logo; `null` nếu không dùng thương hiệu). Khi có `thuong_hieu`, `lenh_mo_dau` đã kèm khối thương hiệu. |
 | `bao_tien_do` | Báo bước hiện tại và nhật ký. Nếu nhận `dung: true` thì người dùng đã bấm dừng trên Muse, Claude phải dừng lại. |
 | `lay_link_gui_video` | Link PUT để gửi file MP4, tối đa 2 GB. |
 | `xac_nhan_video` | Muse kiểm file đã lên kho, tạo bản dựng ở trạng thái "Chờ duyệt", việc dựng chuyển sang xong. |

@@ -76,6 +76,10 @@ const postDTO = (p: Post): PostDTO => ({
 
 export type ProjectStatusDTO = {
   project: { id: string; title: string; status: string; config: Partial<ProjectConfig>; configValid: boolean; globalStyle: string; /** Name or product photo; per-scene "Có sản phẩm" only matters when true. */ hasProduct: boolean };
+  /** The kit this project merges with; null = the plain look. */
+  brandKit: { id: string; name: string; hasLogo: boolean; primary: string; accent: string } | null;
+  /** Whether the user owns any kit (only looked up when the project has none, so the picker can word "no kit" correctly). */
+  hasBrandKits?: boolean;
   assets: { id: string; kind: "character" | "product" | "music" | "logo" | "reference"; order: number; url: string }[];
   scenes: SceneDTO[];
   renders: RenderDTO[];
@@ -128,8 +132,15 @@ export async function getProjectStatus(userId: string, projectId: string): Promi
   const config = (upgradeConfig(project.config ?? {}) ?? {}) as Partial<ProjectConfig>;
   const product = parsed.success ? productCtx(parsed.data, project.assets) : null;
 
+  const kit = project.brandKitId
+    ? await db.brandKit.findFirst({ where: { id: project.brandKitId, userId }, select: { id: true, name: true, logoKey: true, primary: true, accent: true } })
+    : null;
+  const hasBrandKits = kit ? true : (await db.brandKit.count({ where: { userId } })) > 0;
+
   return {
     project: { id: project.id, title: project.title, status: project.status, config, configValid: parsed.success, globalStyle: project.globalStyle, hasProduct: hasProduct(productCtx({ productName: config.productName ?? "" }, project.assets)) },
+    brandKit: kit ? { id: kit.id, name: kit.name, hasLogo: !!kit.logoKey, primary: kit.primary, accent: kit.accent } : null,
+    hasBrandKits,
     assets: await Promise.all(
       project.assets.map(async (a) => ({ id: a.id, kind: a.kind, order: a.order, url: (await url(a.storageKey))! })),
     ),

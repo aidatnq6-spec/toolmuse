@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Icon, type IconName } from "@/components/icons";
 import { Button, ErrorText, api, inputClass, jsonInit } from "@/components/ui";
 import { TemplateBuildForm } from "@/components/build/TemplateBuildForm";
+import type { KitDTO } from "@/lib/brand/view";
 import { SOURCES, SOURCE_PARAM, sourceFromParam, sourceHref, type Source } from "@/lib/project/sources";
 
 const ICON: Record<Source, IconName> = { idea: "bulb", article: "doc", reference: "video", template: "grid", blank: "plus" };
@@ -24,6 +25,8 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
   const [sceneCount, setSceneCount] = useState(4);
   const [aspectRatio, setAspectRatio] = useState<"9:16" | "16:9">("9:16");
   const [dialogue, setDialogue] = useState(false);
+  const [kits, setKits] = useState<KitDTO[]>([]);
+  const [kitId, setKitId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -34,6 +37,35 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
     // An article without narration would lose its content.
     if (source === "article") setDialogue(true);
   }, [source]);
+
+  useEffect(() => {
+    // Optional: without the list the server applies the user's default kit.
+    api<{ kits: KitDTO[] }>("/api/brand/kits")
+      .then(({ kits }) => {
+        setKits(kits);
+        setKitId(kits.find((k) => k.isDefault)?.id ?? "");
+      })
+      .catch(() => {});
+  }, []);
+
+  // Nothing is sent when there are no kits, so the server's default applies; "" means "no kit".
+  const kitField = kits.length > 0 ? { brandKitId: kitId || null } : {};
+  const kitSelect =
+    kits.length > 0 ? (
+      <label className="flex items-center gap-2 text-sm">
+        Thương hiệu
+        <select className={inputClass} value={kitId} onChange={(e) => setKitId(e.target.value)}>
+          {kits.map((k) => (
+            <option key={k.id} value={k.id}>
+              {k.isDefault ? `★ Mặc định · ${k.name}` : k.name}
+            </option>
+          ))}
+          <option value="">Không dùng thương hiệu</option>
+        </select>
+      </label>
+    ) : (
+      <p className="text-xs text-muted">Chưa có thương hiệu — Muse dùng kiểu mặc định</p>
+    );
 
   const pick = (s: Source) => router.replace(sourceHref(s), { scroll: false });
 
@@ -46,6 +78,7 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
         sceneCount,
         aspectRatio,
         dialogue,
+        ...kitField,
         ...(source === "article" ? (isLink(article) ? { articleUrl: article } : { article }) : {}),
         ...(source === "reference" && !file ? { referenceUrl: link } : {}),
       };
@@ -68,7 +101,7 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
     setBusy(true);
     setError(undefined);
     try {
-      const { id } = await api<{ id: string }>("/api/projects", jsonInit("POST", {}));
+      const { id } = await api<{ id: string }>("/api/projects", jsonInit("POST", kitField));
       router.push(`/du-an/${id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Không tạo được dự án");
@@ -105,6 +138,7 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
           <p className="min-w-0 flex-[1_1_320px] text-sm leading-relaxed">
             Muse tạo một dự án trống và mở Studio. Bạn tự tải ảnh nhân vật, sản phẩm, logo, nhạc, rồi tự viết hoặc nhờ Muse viết từng cảnh.
           </p>
+          {kitSelect}
           <Button busy={busy} onClick={createBlank}>
             Tạo dự án trống
           </Button>
@@ -202,6 +236,7 @@ export function NewIdeaForm({ sceneSeconds, offline }: { sceneSeconds: number; o
           <input type="checkbox" checked={dialogue} onChange={(e) => setDialogue(e.target.checked)} className="accent-accent" />
           Có lời thoại
         </label>
+        {kitSelect}
         <Button className="ml-auto" busy={busy} disabled={!ready} onClick={submit}>
           Tạo video
         </Button>

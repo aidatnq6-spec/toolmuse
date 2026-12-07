@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from "vitest";
 import sharp from "sharp";
 import { GET as listProjects, POST as createProject } from "@/app/api/projects/route";
+import { POST as createKitRoute } from "@/app/api/brand/kits/route";
+import { PUT as putBrand } from "@/app/api/projects/[id]/brand/route";
 import { PUT as putConfig } from "@/app/api/projects/[id]/config/route";
 import { POST as uploadAsset, DELETE as deleteAsset } from "@/app/api/projects/[id]/assets/route";
 import { db } from "@/lib/db";
@@ -36,7 +38,52 @@ const config = {
   productName: "Dê nỉ", dialogue: true, region: "nam", voice: "nu", speechRate: 1, speechMode: "tu_nhien", sceneCount: 4,
 };
 
+const KIT = { name: "Chú Nâu", primary: "#112233", accent: "#ffaa00", text: "#ffffff", headingFont: "bundled:lexend", bodyFont: "bundled:be-vietnam-pro" };
+async function makeKit(cookie: string, name = "Chú Nâu") {
+  const res = await createKitRoute(jsonReq("POST", cookie, { ...KIT, name }));
+  expect(res.status).toBe(200);
+  return (await res.json()).id as string;
+}
+const kitOf = async (id: string) => (await db.project.findUniqueOrThrow({ where: { id } })).brandKitId;
+
 describe("projects API", () => {
+  it("gives a new project the default kit, or none when asked", async () => {
+    const { cookie } = await authedUser();
+    const kit = await makeKit(cookie);
+    expect(await kitOf(await newProject(cookie))).toBe(kit);
+    const none = (await (await createProject(jsonReq("POST", cookie, { brandKitId: null }))).json()).id as string;
+    expect(await kitOf(none)).toBeNull();
+    const bad = await createProject(jsonReq("POST", cookie, { brandKitId: "nope" }));
+    expect(bad.status).toBe(404);
+  });
+
+  it("changes and clears the project's kit", async () => {
+    const { cookie } = await authedUser();
+    const first = await makeKit(cookie);
+    const second = await makeKit(cookie, "Khác");
+    const id = await newProject(cookie);
+    expect((await putBrand(jsonReq("PUT", cookie, { brandKitId: second }), ctx({ id }))).status).toBe(200);
+    expect(await kitOf(id)).toBe(second);
+    expect((await putBrand(jsonReq("PUT", cookie, { brandKitId: null }), ctx({ id }))).status).toBe(200);
+    expect(await kitOf(id)).toBeNull();
+    expect(first).not.toBe(second);
+  });
+
+  it("refuses another user's kit or project", async () => {
+    const a = await authedUser("a@b.vn");
+    const b = await authedUser("b@b.vn");
+    const theirs = await makeKit(b.cookie);
+    const id = await newProject(a.cookie);
+    const before = await kitOf(id);
+    const res = await putBrand(jsonReq("PUT", a.cookie, { brandKitId: theirs }), ctx({ id }));
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toBe("Không tìm thấy thương hiệu");
+    expect(await kitOf(id)).toBe(before);
+    const mine = await makeKit(a.cookie);
+    expect((await putBrand(jsonReq("PUT", b.cookie, { brandKitId: theirs }), ctx({ id }))).status).toBe(404);
+    expect(mine).toBeTruthy();
+  });
+
   it("creates and lists only the caller's projects", async () => {
     const a = await authedUser("a@b.vn");
     const b = await authedUser("b@b.vn");
