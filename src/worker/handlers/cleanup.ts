@@ -1,3 +1,4 @@
+import { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { deleteObject, imageSetKey, listOlderThan } from "@/lib/storage";
 
@@ -40,7 +41,7 @@ export async function cleanupOldMedia(now: Date): Promise<{ deleted: number }> {
         where: { projectId: p.id },
         data: { imageKey: null, videoKey: null, audioKey: null, imageStatus: "idle", videoStatus: "idle" },
       }),
-      db.render.updateMany({ where: { projectId: p.id }, data: { outputKey: null } }),
+      db.render.updateMany({ where: { projectId: p.id }, data: { outputKey: null, sheetKey: null, sheetLayout: Prisma.DbNull } }),
     ]);
   }
   if (deleted) console.log(`[cleanup] deleted ${deleted} objects from ${projects.length} projects`);

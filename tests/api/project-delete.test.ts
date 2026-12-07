@@ -51,6 +51,14 @@ describe("DELETE /api/projects/[id]", () => {
     expect(await db.project.count()).toBe(1);
   });
 
+  it("is not blocked by a queued contact-sheet job", async () => {
+    const { user, cookie } = await authedUser();
+    const { p } = await seed(user.id);
+    await db.job.create({ data: { userId: user.id, projectId: p.id, type: "render_sheet", status: "queued" } });
+    expect((await del(cookie, p.id)).status).toBe(200);
+    expect(await db.project.count()).toBe(0);
+  });
+
   it("refuses while a build is queued or running", async () => {
     const { user, cookie } = await authedUser();
     const { p } = await seed(user.id);

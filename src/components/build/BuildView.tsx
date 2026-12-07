@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AI_LABEL_NOTICE, Button, ErrorText, Notice, api } from "@/components/ui";
+import { ContactSheet, seekVideo } from "@/components/review/ContactSheet";
 import { ReviewBox } from "@/components/studio/MergePanel";
 import { sourceHref } from "@/lib/project/sources";
 import { BUILD_STATUS } from "@/lib/build/labels";
@@ -23,6 +24,7 @@ export function BuildView({ initial }: { initial: BuildViewDTO }) {
   const [now, setNow] = useState<number>();
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string>();
+  const videoRef = useRef<HTMLVideoElement>(null);
   const { build, render, project } = view;
   const posting = !!render?.posts.some((p) => p.status === "queued" || p.status === "running");
   const active = build.status === "queued" || build.status === "running" || posting;
@@ -120,7 +122,7 @@ export function BuildView({ initial }: { initial: BuildViewDTO }) {
         <section className="panel flex flex-col items-center gap-3 p-5">
           {render.videoUrl ? (
             <>
-              <video src={render.videoUrl} controls playsInline className="max-h-[70vh] w-full rounded-xl bg-black object-contain" />
+              <video ref={videoRef} src={render.videoUrl} controls playsInline className="max-h-[70vh] w-full rounded-xl bg-black object-contain" />
               {render.downloadUrl && (
                 <a href={render.downloadUrl} className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-ok px-4 text-sm font-semibold text-white">
                   ↓ Tải video
@@ -131,6 +133,7 @@ export function BuildView({ initial }: { initial: BuildViewDTO }) {
           ) : (
             render.expired && <p className="text-sm text-muted">Video đã quá 30 ngày và đã được xóa.</p>
           )}
+          {!render.expired && render.sheet && <ContactSheet sheet={render.sheet} onSeek={(t) => seekVideo(videoRef.current, t)} />}
           {!render.expired && <ReviewBox render={render} refresh={refresh} />}
         </section>
       )}

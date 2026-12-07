@@ -91,4 +91,19 @@ describe("GET /api/projects/[id]", () => {
     const body = await (await GET(await get(user.id), ctx({ id: project.id }))).json();
     expect(body.renders[0]).toMatchObject({ posts: [], publishTargets: [] });
   });
+
+  it("gives each render its own contact sheet, only when both columns are set", async () => {
+    const { user, project } = await seedProject();
+    const times = Array.from({ length: 20 }, (_, i) => i + 0.5);
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/old.mp4", sheetKey: "u/x/sheet.jpg", sheetLayout: { cols: 5, rows: 4, times } } });
+    await new Promise((r) => setTimeout(r, 10));
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/new.mp4" } });
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/half.mp4", sheetKey: "u/x/s2.jpg" } });
+    const body = await (await GET(await get(user.id), ctx({ id: project.id }))).json();
+    const withSheet = body.renders.filter((r: { sheet?: unknown }) => r.sheet);
+    expect(withSheet).toHaveLength(1);
+    expect(withSheet[0].sheet.url).toMatch(/^http/);
+    expect(withSheet[0].sheet).toMatchObject({ cols: 5, rows: 4 });
+    expect(withSheet[0].sheet.times).toHaveLength(20);
+  });
 });

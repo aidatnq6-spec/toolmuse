@@ -53,6 +53,8 @@ export type RenderDTO = {
   posts: PostDTO[];
   /** Channels approving this render will post to (empty without Upload-Post set up). */
   publishTargets: Platform[];
+  /** Contact sheet of the finished video (20 frames, click to seek); absent until the sheet job has made it. */
+  sheet?: { url: string; cols: number; rows: number; times: number[] };
   createdAt: string;
 };
 
@@ -96,6 +98,12 @@ const url = (key: string | null | undefined, name?: string) => (key ? signedUrl(
 
 const slug = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video";
 
+const sheetOf = async (r: Render): Promise<RenderDTO["sheet"]> => {
+  const l = r.sheetLayout as { cols?: unknown; rows?: unknown; times?: unknown } | null;
+  if (!r.sheetKey || !l || typeof l.cols !== "number" || typeof l.rows !== "number" || !Array.isArray(l.times)) return undefined;
+  return { url: (await url(r.sheetKey))!, cols: l.cols, rows: l.rows, times: l.times as number[] };
+};
+
 /** One render as the UI shows it, with short-lived signed URLs (download named after the project). */
 export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: string, publishTargets: Platform[] = []): Promise<RenderDTO> => ({
   id: r.id,
@@ -111,6 +119,7 @@ export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: st
   review: { status: r.reviewStatus, note: r.reviewNote, reviewedAt: r.reviewedAt?.toISOString() ?? null },
   posts: [...(r.posts ?? [])].sort((a, b) => PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform)).map(postDTO),
   publishTargets,
+  sheet: r.status === "done" ? await sheetOf(r) : undefined,
   createdAt: r.createdAt.toISOString(),
 });
 

@@ -43,6 +43,20 @@ describe("cleanupOldMedia", () => {
     expect(await db.asset.count({ where: { projectId: project.id } })).toBe(0);
   });
 
+  it("also removes the contact sheet and clears its columns", async () => {
+    const { project, out } = await projectAged(31);
+    const render = await db.render.findFirstOrThrow({ where: { projectId: project.id } });
+    const sheet = projectKey(project.userId, project.id, `renders/${render.id}/sheet-x.jpg`);
+    await putObject(sheet, Buffer.from("s"), "image/jpeg");
+    await db.render.update({ where: { id: render.id }, data: { sheetKey: sheet, sheetLayout: { cols: 5, rows: 4, times: [] } } });
+    await cleanupOldMedia(new Date());
+    expect(await headObject(sheet)).toBeNull();
+    expect(await headObject(out)).toBeNull();
+    const after = await db.render.findUniqueOrThrow({ where: { id: render.id } });
+    expect(after.sheetKey).toBeNull();
+    expect(after.sheetLayout).toBeNull();
+  });
+
   it("leaves projects younger than the limit untouched", async () => {
     const { img, out } = await projectAged(29);
     await cleanupOldMedia(new Date());
