@@ -1,4 +1,4 @@
-import opentype from "opentype.js";
+import * as opentype from "opentype.js";
 
 /** A tiny font holding only .notdef and the glyphs a–z (no Vietnamese letters). */
 export function latinOnlyFont(): Buffer {

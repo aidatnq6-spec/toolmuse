@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import opentype from "opentype.js";
+import * as opentype from "opentype.js";
 import { UserError } from "@/lib/google/errors";
 
 export const FONTS_DIR = resolve(process.cwd(), "assets/fonts");
