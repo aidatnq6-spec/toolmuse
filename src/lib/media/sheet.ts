@@ -1,3 +1,4 @@
+import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { FONTS_DIR } from "@/lib/brand/fonts";
 import { probe, runFfmpeg } from "@/lib/media/ffmpeg";
@@ -29,14 +30,16 @@ const mmss = (t: number) => `${String(Math.floor(t / 60)).padStart(2, "0")}:${St
  */
 export async function makeSheet(videoPath: string, outPath: string): Promise<SheetLayout> {
   const info = await probe(videoPath);
-  if (!info.width || !info.height || !(info.duration >= SHEET_MIN_SECONDS)) {
-    throw new Error(`video too short or unreadable for a contact sheet (duration ${info.duration})`);
+  // The container may outlast the picture (a music tail); seeking past the last frame writes nothing.
+  const duration = info.videoDuration ?? info.duration;
+  if (!info.width || !info.height || !(duration >= SHEET_MIN_SECONDS)) {
+    throw new Error(`video too short or unreadable for a contact sheet (duration ${duration})`);
   }
-  const layout = sheetLayout(info.width, info.height, info.duration);
+  const layout = sheetLayout(info.width, info.height, duration);
   const [tw, th] = info.height > info.width ? [TILE_SHORT, TILE_LONG] : [TILE_LONG, TILE_SHORT];
 
   const args = ["-y", "-nostats"];
-  for (const t of layout.times) args.push("-ss", t.toFixed(3), "-i", resolve(videoPath));
+  for (const t of layout.times) args.push("-ss", t.toFixed(3), "-threads", "2", "-i", resolve(videoPath));
   const tiles = layout.times.map(
     (t, i) =>
       `[${i}:v]scale=${tw}:${th}:force_original_aspect_ratio=decrease,pad=${tw}:${th}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,` +
@@ -47,5 +50,7 @@ export async function makeSheet(videoPath: string, outPath: string): Promise<She
   args.push("-filter_complex", graph, "-map", "[out]", "-frames:v", "1", "-q:v", "4", resolve(outPath));
   // cwd holds the bundled font, so the filter needs no drive-letter path.
   await runFfmpeg(args, FONTS_DIR);
+  // ffmpeg exits 0 without a picture when a seek lands past the last frame.
+  if (!existsSync(outPath) || statSync(outPath).size === 0) throw new Error("ffmpeg wrote no contact sheet");
   return layout;
 }

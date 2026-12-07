@@ -47,6 +47,23 @@ describe("makeSheet", () => {
     expect(await probe(out)).toMatchObject({ width: 4 * 384, height: 5 * 216 });
   }, 60_000);
 
+  it("uses the video stream's length when the audio is longer", async () => {
+    const f = join(dir, "av.mp4");
+    await runFfmpeg([
+      "-y", "-f", "lavfi", "-i", "testsrc=size=720x1280:rate=10:duration=4", "-f", "lavfi", "-i", "sine=frequency=440:duration=4.6",
+      "-pix_fmt", "yuv420p", "-c:v", "libx264", "-c:a", "aac", f,
+    ]);
+    const out = join(dir, "av.jpg");
+    const layout = await makeSheet(f, out);
+    expect(layout.times[19]).toBeLessThan(4);
+    expect(existsSync(out)).toBe(true);
+  }, 60_000);
+
+  it("throws when ffmpeg writes no picture", async () => {
+    const out = join(dir, "nowhere", "x.jpg");
+    await expect(makeSheet(portrait, out)).rejects.toThrow();
+  }, 60_000);
+
   it("rejects a video shorter than 2 seconds", async () => {
     await expect(makeSheet(await clip("short.mp4", "1080x1920", 1), join(dir, "s.jpg"))).rejects.toThrow();
   }, 60_000);
