@@ -25,7 +25,7 @@ async function main() {
 
   const boss = await getBoss();
   for (const type of JOB_TYPES) {
-    const concurrency = type === "scene_video" ? 10 : type === "render" ? 2 : type === "publish" || type === "image_gen" ? 3 : 5;
+    const concurrency = type === "scene_video" ? 10 : type === "render" || type === "render_sheet" ? 2 : type === "publish" || type === "image_gen" ? 3 : 5;
     await boss.work<QueueMessage>(queueName(type), { localConcurrency: concurrency }, async ([msg]) => {
       const result = await runJob(msg.data.jobId);
       if (result === "deferred") await send(msg.data.jobId, type, DEFER_SECONDS);

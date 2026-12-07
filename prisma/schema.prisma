@@ -245,6 +245,7 @@ model Job {
   createdAt  DateTime   @default(now())
 
   @@index([userId, type, status])
+  @@index([renderId])
 }
 
 model UserPreset {
