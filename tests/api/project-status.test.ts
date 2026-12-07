@@ -117,5 +117,9 @@ describe("GET /api/projects/[id]", () => {
       await db.job.create({ data: { userId: user.id, projectId: project.id, renderId: render.id, type: "render_sheet", status } });
       expect(await pending()).toBe(want);
     }
+    // A job whose message was lost must not keep the page polling for hours.
+    await db.job.deleteMany();
+    await db.job.create({ data: { userId: user.id, projectId: project.id, renderId: render.id, type: "render_sheet", status: "queued", createdAt: new Date(Date.now() - 20 * 60_000) } });
+    expect(await pending()).toBe(false);
   });
 });

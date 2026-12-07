@@ -1,11 +1,12 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Job } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { makeSheet } from "@/lib/media/sheet";
-import { deleteObject, getObject, projectKey, putObject } from "@/lib/storage";
+import { deleteObject, objectStream, projectKey, putObject } from "@/lib/storage";
 import { registerHandler } from "@/worker/runner";
 
 /**
@@ -21,7 +22,8 @@ export async function handleRenderSheet(job: Job): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "muse-sheet-"));
   try {
     const video = join(dir, "video.mp4");
-    writeFileSync(video, await getObject(render.outputKey));
+    // Streamed: a Mẫu dựng upload can be up to 2 GB.
+    await pipeline(objectStream(render.outputKey), createWriteStream(video));
     const out = join(dir, "sheet.jpg");
     const layout = await makeSheet(video, out);
 

@@ -100,6 +100,8 @@ const url = (key: string | null | undefined, name?: string) => (key ? signedUrl(
 
 const slug = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video";
 
+const SHEET_WAIT_MS = 15 * 60_000;
+
 const sheetOf = async (r: Render): Promise<RenderDTO["sheet"]> => {
   const l = r.sheetLayout as { cols?: unknown; rows?: unknown; times?: unknown } | null;
   if (!r.sheetKey || !l || typeof l.cols !== "number" || typeof l.rows !== "number" || !Array.isArray(l.times)) return undefined;
@@ -109,7 +111,10 @@ const sheetOf = async (r: Render): Promise<RenderDTO["sheet"]> => {
 /** One render as the UI shows it, with short-lived signed URLs (download named after the project). */
 export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: string, publishTargets: Platform[] = []): Promise<RenderDTO> => {
   const sheet = r.status === "done" ? await sheetOf(r) : undefined;
-  const sheetPending = r.status === "done" && !sheet && (await db.job.count({ where: { renderId: r.id, type: "render_sheet", status: { in: ["queued", "running"] } } })) > 0;
+  // Jobs older than 15 minutes are not waited for: their message was probably lost and recovery is hours away.
+  const since = new Date(Date.now() - SHEET_WAIT_MS);
+  const sheetPending =
+    r.status === "done" && !sheet && (await db.job.count({ where: { renderId: r.id, type: "render_sheet", status: { in: ["queued", "running"] }, createdAt: { gte: since } } })) > 0;
   return {
   id: r.id,
   status: r.status,

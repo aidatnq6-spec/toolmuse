@@ -22,7 +22,7 @@ export const DELETE = (req: Request, { params }: Ctx) =>
       where: {
         id: project.id,
         userId: user.id,
-        // A contact sheet being cut is not work worth blocking for (the render handler's cascade removes the job).
+        // A contact sheet being cut is not work worth blocking for (the project's delete cascades through its renders to the job).
         jobs: { none: { status: { in: ["queued", "running"] }, type: { not: "render_sheet" } } },
         builds: { none: { status: { in: ["queued", "running"] } } },
       },
