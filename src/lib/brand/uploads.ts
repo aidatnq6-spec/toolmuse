@@ -9,6 +9,12 @@ import { FONT_NOT_FOUND } from "./respond";
 export const MAX_FONTS = 10;
 export const MAX_FONT_BYTES = 5 * 1024 * 1024;
 
+/** Family names go into ASS Style lines: drop the characters that would break them. */
+export function cleanFamily(family: string, fileName: string): string {
+  const clean = (s: string) => s.replace(/[,{}\\\u0000-\u001f\u007f]/g, "").trim();
+  return clean(family) || clean(fileName.replace(/\.[^.]+$/, "")) || "Font";
+}
+
 export async function createFont(userId: string, file: { name: string; bytes: Buffer }): Promise<BrandFont> {
   if (file.bytes.length > MAX_FONT_BYTES) throw new UserError("Font quá lớn (tối đa 5 MB)");
   const ext = /\.(ttf|otf)$/i.exec(file.name)?.[1].toLowerCase();
@@ -22,7 +28,7 @@ export async function createFont(userId: string, file: { name: string; bytes: Bu
   return db.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE id = ${userId} FOR UPDATE`;
     if ((await tx.brandFont.count({ where: { userId } })) >= MAX_FONTS) throw new UserError(`Tối đa ${MAX_FONTS} font tải lên`);
-    const font = await tx.brandFont.create({ data: { id, userId, family: family || file.name.replace(/\.[^.]+$/, ""), storageKey, fileName: file.name } });
+    const font = await tx.brandFont.create({ data: { id, userId, family: cleanFamily(family, file.name), storageKey, fileName: file.name } });
     await putObject(storageKey, file.bytes, ext === "otf" ? "font/otf" : "font/ttf");
     return font;
   });

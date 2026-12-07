@@ -19,6 +19,8 @@ export function BrandPicker({ data, refresh }: Pick<StudioProps, "data" | "refre
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const current = data.brandKit;
+  // Only a user with no kits at all gets the "no kit yet" wording; otherwise the project simply opted out.
+  const hasKits = kits === null ? data.hasBrandKits !== false : kits.length > 0;
 
   async function toggle() {
     setError("");
@@ -56,7 +58,7 @@ export function BrandPicker({ data, refresh }: Pick<StudioProps, "data" | "refre
           {current.name}
         </span>
       ) : (
-        <span className="text-muted">Chưa có thương hiệu — Muse dùng kiểu mặc định</span>
+        <span className="text-muted">{hasKits ? "Không dùng thương hiệu" : "Chưa có thương hiệu — Muse dùng kiểu mặc định"}</span>
       )}
       <button type="button" onClick={toggle} disabled={busy} className="rounded-lg border border-border px-2 py-0.5 text-xs hover:bg-card-2 disabled:opacity-50">
         Đổi
