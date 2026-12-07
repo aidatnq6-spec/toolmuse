@@ -3,7 +3,7 @@ import type { JobType } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 
-export const JOB_TYPES: JobType[] = ["script", "scene_image", "scene_video", "scene_audio", "render", "publish", "image_ideas", "image_gen", "image_text"];
+export const JOB_TYPES: JobType[] = ["script", "scene_image", "scene_video", "scene_audio", "render", "publish", "image_ideas", "image_gen", "image_text", "render_sheet"];
 export const queueName = (type: JobType) => `muse.${type}`;
 export type QueueMessage = { jobId: string };
 
@@ -40,7 +40,7 @@ export async function stopQueue(opts: { graceful?: boolean; timeoutMs?: number }
 }
 
 /** Creates a queued Job row and its pg-boss message. No automatic retries: users retry from the UI. */
-export async function enqueue(input: { userId: string; projectId?: string; imageSetId?: string; imageId?: string; type: JobType; sceneId?: string; postId?: string; attempt?: number }): Promise<string> {
+export async function enqueue(input: { userId: string; projectId?: string; imageSetId?: string; imageId?: string; renderId?: string; type: JobType; sceneId?: string; postId?: string; attempt?: number }): Promise<string> {
   const job = await db.job.create({ data: { ...input, status: "queued" } });
   await send(job.id, input.type);
   return job.id;

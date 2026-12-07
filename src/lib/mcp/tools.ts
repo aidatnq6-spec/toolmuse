@@ -6,6 +6,7 @@ import { releaseProjects } from "@/lib/build/runner-builds";
 import { appendLog, BUILD_OVER } from "@/lib/build/status";
 import { starterForCache } from "@/lib/library/prompt";
 import { listUsableTemplates } from "@/lib/library/templates";
+import { enqueueRenderSheet } from "@/lib/jobs/render-sheet";
 import { libraryAccess } from "@/lib/billing/entitlements";
 import { expiredMessage } from "@/lib/library/access";
 import { brandHandoff, brandPromptBlock } from "@/lib/brand/handoff";
@@ -164,6 +165,7 @@ export async function confirmVideo(user: User, args: { viec: string }, baseUrl: 
     return err(BUILD_OVER);
   }
   await db.project.update({ where: { id: b.projectId }, data: { status: "done" } });
+  await enqueueRenderSheet(render, user.id);
   return ok({ du_an_url: projectUrl(baseUrl, b.projectId) });
 }
 

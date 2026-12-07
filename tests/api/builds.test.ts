@@ -105,6 +105,7 @@ describe("POST /api/runner/builds/[id]/result", () => {
     expect(render).toMatchObject({ projectId, status: "done", progress: 100, reviewStatus: "pending", settings: { buildId: build.id, templateId: concept02.id } });
     expect(render.outputKey).toMatch(new RegExp(`^u/${a.user.id}/p/${projectId}/builds/${build.id}/[0-9a-f-]{36}\\.mp4$`));
     expect((await getObject(render.outputKey!)).equals(mp4)).toBe(true);
+    expect(await db.job.findMany({ where: { type: "render_sheet" } })).toMatchObject([{ renderId: render.id, projectId, userId: a.user.id, status: "queued" }]);
     expect((await db.project.findUniqueOrThrow({ where: { id: projectId } })).status).toBe("done");
 
     const view = await getBuildView(a.user.id, projectId);

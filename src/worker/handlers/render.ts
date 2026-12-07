@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { Job } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { enqueueRenderSheet } from "@/lib/jobs/render-sheet";
 import { UserError } from "@/lib/google/errors";
 import { captionRender } from "@/lib/google/caption";
 import { googleClient } from "@/lib/google/client";
@@ -151,6 +152,7 @@ export async function handleRender(job: Job, ctx: HandlerCtx): Promise<void> {
       db.render.update({ where: { id: render.id }, data: { status: "done", progress: 100, progressText: "Xong" } }),
       db.project.update({ where: { id: projectId }, data: { status: "done" } }),
     ]);
+    await enqueueRenderSheet(render, job.userId);
   } catch (err) {
     await db.render.update({ where: { id: render.id }, data: { status: "failed", error: userMessageOf(err) } });
     await db.project.update({ where: { id: projectId }, data: { status: "scripted" } });
