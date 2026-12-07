@@ -16,3 +16,13 @@ export function latinOnlyFont(): Buffer {
   });
   return Buffer.from(font.toArrayBuffer());
 }
+
+/** The Latin-only font with name ID 1 "Zzq SemiBold" and name ID 16 "Zzq", like a typographic-family font. */
+export function typographicFamilyFont(): Buffer {
+  const src = latinOnlyFont();
+  const font = opentype.parse(src.buffer.slice(src.byteOffset, src.byteOffset + src.byteLength) as ArrayBuffer);
+  const names = font.names as unknown as { windows: Record<string, Record<string, string>> };
+  names.windows.fontFamily = { en: "Zzq SemiBold" };
+  names.windows.preferredFamily = { en: "Zzq" };
+  return Buffer.from(font.toArrayBuffer());
+}

@@ -57,9 +57,13 @@ export function inspectFont(buf: Buffer): { family: string; missing: string[] } 
   const names = f.names as unknown as Record<string, Record<string, Record<string, string> | undefined> | undefined>;
   // opentype.js 2.x groups the name table by platform ("windows", "macintosh"); 1.x kept it flat.
   const tables = [names.windows, names.macintosh, names as unknown as Record<string, Record<string, string> | undefined>];
+  // libass matches name ID 1 (fontFamily) or the full name, never ID 16 (preferredFamily), so ID 1 wins.
   let family = "";
-  for (const t of tables) {
-    family = t?.preferredFamily?.en ?? t?.fontFamily?.en ?? "";
+  for (const key of ["fontFamily", "preferredFamily"] as const) {
+    for (const t of tables) {
+      family = t?.[key]?.en ?? "";
+      if (family) break;
+    }
     if (family) break;
   }
   const missing = [...VIETNAMESE_LETTERS].filter((c) => f.charToGlyphIndex(c) === 0);

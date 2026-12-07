@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUNDLED_FONTS, FONTS_DIR, VIETNAMESE_LETTERS, bundledFont, inspectFont, textWidth } from "@/lib/brand/fonts";
-import { latinOnlyFont } from "../helpers/fonts";
+import { latinOnlyFont, typographicFamilyFont } from "../helpers/fonts";
 
 describe("brand fonts", () => {
   it("lists exactly 186 coverage letters", () => expect([...VIETNAMESE_LETTERS]).toHaveLength(186));
@@ -19,6 +19,8 @@ describe("brand fonts", () => {
     expect(r.missing).toContain("ẵ");
     expect(r.missing).not.toContain("a");
   });
+  it("takes the name ID 1 family (what libass matches), not ID 16", () =>
+    expect(inspectFont(typographicFamilyFont()).family).toBe("Zzq SemiBold"));
   it("refuses a file that is not a font", () =>
     expect(() => inspectFont(Buffer.from("xx"))).toThrow("Không đọc được file font"));
   it("measures wider text for a wider font", () => {
