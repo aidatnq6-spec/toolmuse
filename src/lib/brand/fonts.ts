@@ -70,15 +70,24 @@ export function inspectFont(buf: Buffer): { family: string; missing: string[] } 
   return { family, missing };
 }
 
+export const TEXT_CACHE_MAX = 32;
+// Bounded LRU: branded images copy their fonts into a fresh temp dir each time, so a path-keyed cache must not grow forever.
 const cache = new Map<string, opentype.Font>();
+
+/** Number of parsed fonts currently cached (for tests). */
+export function textCacheSize(): number {
+  return cache.size;
+}
 
 /** Width in pixels of `text` set in the font file at `fontFile` (absolute path) at `size` px, advance widths only. */
 export function textWidth(fontFile: string, text: string, size: number): number {
   let f = cache.get(fontFile);
-  if (!f) {
+  if (f) {
+    cache.delete(fontFile);
+  } else {
     f = parse(readFileSync(fontFile));
-    cache.set(fontFile, f);
+    if (cache.size >= TEXT_CACHE_MAX) cache.delete(cache.keys().next().value as string);
   }
+  cache.set(fontFile, f);
   return f.getAdvanceWidth(text, size);
 }
-
