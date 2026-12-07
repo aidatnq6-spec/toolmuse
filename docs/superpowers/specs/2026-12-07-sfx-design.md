@@ -58,13 +58,17 @@ commit `92780e7ab0cdfb557497a988089c47f46e8c7412`. Each sound comes with a sync 
 - Keytext: moment = when the phrase reaches full size (its start + 0.15 s, the POP animation), using the same times
   the ASS file uses — one shared function computes them, so sound and picture cannot drift.
 - CTA: moment = start of the card (after the sped-up scenes).
-- Pops alternate medium/large so repeated keytexts don't sound identical.
+- Pops alternate medium/large (counted over the pops kept) so repeated keytexts don't sound identical.
+- A keytext pop within `POP_WHOOSH_GAP` (0.3 s) of a scene-change moment is dropped, so it never stacks on a whoosh.
 
 ## Mix (decided, builder may tune)
 
 SFX events are delayed (`adelay`) and summed into one SFX bus, gain = `under_voiceover_db` + a global
 `SFX_GAIN_DB` (start at −6 dB), mixed with the voice/clip audio (and CTA silence) before the music `amix`; loudnorm
 stays last. The user tunes `SFX_GAIN_DB` by ear after the first real render.
+The CTA shimmer uses `SFX_GAIN_DB` only (no under-voice cut): nobody speaks over the card.
+A sound file that is missing or that ffprobe cannot read (checked once per path) is skipped with a warning; the merge
+never fails for it, and with no usable sound the ffmpeg arguments are identical to sfx off.
 
 ## Setting
 

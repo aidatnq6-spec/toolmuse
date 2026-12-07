@@ -30,6 +30,9 @@ export const SOUNDS: Record<SoundId, { file: string; syncAt: number; underVoiceD
   "shimmer-medium-bright": { file: "shimmer-medium-bright.wav", syncAt: 0.011, underVoiceDb: -3 },
 };
 
+/** A keytext pop this close to a scene change is dropped: it would stack on the whoosh. */
+export const POP_WHOOSH_GAP = 0.3;
+
 export type SfxEvent = { sound: SoundId; /** start second on the final timeline */ at: number; gainDb: number };
 
 const WHOOSH: Record<RenderSettings["transition"], SoundId> = {
@@ -56,9 +59,9 @@ export type SfxPlanInput = {
 export function planSfx(input: SfxPlanInput): SfxEvent[] {
   const { durations, transition, t, speed, keytextMoments, ctaStart } = input;
   const events: SfxEvent[] = [];
-  const add = (sound: SoundId, moment: number) => {
+  const add = (sound: SoundId, moment: number, underVoice = true) => {
     const s = SOUNDS[sound];
-    events.push({ sound, at: Math.max(0, moment - s.syncAt), gainDb: s.underVoiceDb + SFX_GAIN_DB });
+    events.push({ sound, at: Math.max(0, moment - s.syncAt), gainDb: (underVoice ? s.underVoiceDb : 0) + SFX_GAIN_DB });
   };
 
   // Scene start times, as sceneStarts() in ffmpeg.ts: neighbours overlap by t.
@@ -71,10 +74,19 @@ export function planSfx(input: SfxPlanInput): SfxEvent[] {
   const scenesEnd = (start + t) / speed;
   const videoEnd = scenesEnd + (ctaStart === null ? 0 : CTA_SECONDS);
 
-  for (let i = 1; i < durations.length; i++) add(WHOOSH[transition], (t ? starts[i] + t / 2 : starts[i]) / speed);
-  keytextMoments.forEach((m, i) => {
-    if (m < videoEnd) add(i % 2 === 0 ? "pop-medium-in" : "pop-large-in", m);
-  });
-  if (ctaStart !== null) add("shimmer-medium-bright", ctaStart);
+  const cuts: number[] = [];
+  for (let i = 1; i < durations.length; i++) {
+    const moment = (t ? starts[i] + t / 2 : starts[i]) / speed;
+    cuts.push(moment);
+    add(WHOOSH[transition], moment);
+  }
+  // Alternation counts only the pops kept; pops near a cut are dropped.
+  let kept = 0;
+  for (const m of keytextMoments) {
+    if (m >= videoEnd || cuts.some((c) => Math.abs(m - c) < POP_WHOOSH_GAP)) continue;
+    add(kept++ % 2 === 0 ? "pop-medium-in" : "pop-large-in", m);
+  }
+  // Nobody speaks over the CTA card, so the shimmer gets no under-voice cut.
+  if (ctaStart !== null) add("shimmer-medium-bright", ctaStart, false);
   return events.sort((a, b) => a.at - b.at);
 }

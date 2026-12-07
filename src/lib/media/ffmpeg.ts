@@ -32,6 +32,18 @@ function run(bin: string, args: string[], cwd?: string): Promise<{ stdout: strin
 export const runFfmpeg = async (args: string[], cwd?: string): Promise<string> =>
   (await run(FFMPEG, ["-hide_banner", ...args], cwd)).stderr;
 
+const soundUsable = new Map<string, Promise<boolean>>();
+
+/** True when the file exists and ffprobe can read an audio stream from it; the answer is cached per path. */
+function isUsableSound(file: string): Promise<boolean> {
+  let known = soundUsable.get(file);
+  if (!known) {
+    known = existsSync(file) ? probe(file).then((i) => i.hasAudio, () => false) : Promise.resolve(false);
+    soundUsable.set(file, known);
+  }
+  return known;
+}
+
 export type ProbeInfo = { duration: number; hasAudio: boolean; audioStreams: number; width?: number; height?: number };
 
 export async function probe(path: string): Promise<ProbeInfo> {
@@ -74,8 +86,10 @@ export type MergeInput = {
   logoPath?: string;
   /** "Cảnh kết kêu gọi mua": 2.5 s card made from this image with the text centred. */
   cta?: { imagePath: string; text: string };
-  /** Sound effects placed on the final timeline (planSfx); sounds whose file is missing are skipped. */
+  /** Sound effects placed on the final timeline (planSfx); sounds whose file is missing or unreadable are skipped. */
   sfx?: SfxEvent[];
+  /** Where the sound files live (default SFX_DIR); tests point it elsewhere. */
+  sfxDir?: string;
   aspect?: Aspect;
   settings: RenderSettings;
   out: string;
@@ -182,17 +196,18 @@ export async function mergeScenes(input: MergeInput): Promise<void> {
   // One input per distinct sound file that exists on disk; a missing one is skipped (the render never fails for it).
   const sfxInputs = new Map<string, { index: number; events: SfxEvent[] }>();
   const sfxMissing = new Set<string>();
+  const sfxDir = input.sfxDir ?? SFX_DIR;
   for (const ev of input.sfx ?? []) {
     const known = sfxInputs.get(ev.sound);
     if (known) known.events.push(ev);
     else if (!sfxMissing.has(ev.sound)) {
-      const file = SOUNDS[ev.sound] ? resolve(SFX_DIR, SOUNDS[ev.sound].file) : null;
-      if (file && existsSync(file)) {
+      const file = SOUNDS[ev.sound] ? resolve(sfxDir, SOUNDS[ev.sound].file) : null;
+      if (file && (await isUsableSound(file))) {
         sfxInputs.set(ev.sound, { index: next++, events: [ev] });
         args.push("-i", file);
       } else {
         sfxMissing.add(ev.sound);
-        console.warn(`[sfx] sound file missing for "${ev.sound}", skipped`);
+        console.warn(`[sfx] sound file missing or unreadable for "${ev.sound}", skipped`);
       }
     }
   }

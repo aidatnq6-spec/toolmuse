@@ -298,4 +298,20 @@ describe("sfx in the merge", () => {
     warn.mockRestore();
     expect(await argsOf(events)).not.toBe(none);
   }, 180_000);
+
+  it("skips an unreadable (garbage) sound file like a missing one and still merges", async () => {
+    const sfxDir = join(dir, "junk-sounds");
+    mkdirSync(sfxDir);
+    for (const f of ["pop-medium-in.wav", "whoosh-medium-medium.wav"]) writeFileSync(join(sfxDir, f), Buffer.from("this is not audio at all, just junk bytes".repeat(20)));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const spy = vi.mocked(cp.spawn);
+    spy.mockClear();
+    await mergeScenes({ clips: clips(), settings, sfx: [events[0], events[1]], sfxDir, out: p("sfx-garbage.mp4") });
+    const ff = (spy.mock.calls.find((c) => c[0] === (process.env.FFMPEG_PATH ?? "ffmpeg"))![1] as string[]).join(" ");
+    expect(ff).not.toContain("amix=inputs=2:duration=first:dropout_transition=0:normalize=0[asfx]");
+    expect(ff).not.toContain("junk-sounds");
+    expect((await probe(p("sfx-garbage.mp4"))).hasAudio).toBe(true);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  }, 120_000);
 });

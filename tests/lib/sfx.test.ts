@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { planSfx, SOUNDS, SFX_DIR, KEYTEXT_POP_SECONDS, type SoundId } from "@/lib/media/sfx";
+import { planSfx, SOUNDS, SFX_DIR, SFX_GAIN_DB, KEYTEXT_POP_SECONDS, type SoundId } from "@/lib/media/sfx";
 import { buildAss, keytextTimes, RenderSettingsSchema } from "@/lib/media/subtitles";
 
 const near = (a: number, b: number) => expect(a).toBeCloseTo(b, 3);
@@ -57,6 +57,22 @@ describe("planSfx keytext and CTA", () => {
     expect(ev.map((e) => e.sound)).toEqual(["pop-medium-in", "whoosh-fast-soft", "shimmer-medium-bright"]);
     expect(ev.map((e) => e.at)).toEqual([...ev.map((e) => e.at)].sort((a, b) => a - b));
     near(ev[2].at, 8 - 0.011);
+  });
+  it("drops a pop within 0.3 s of a cut, keeps one 0.5 s after", () => {
+    const dropped = planSfx({ ...base, keytextMoments: [4.15] });
+    expect(dropped.map((e) => e.sound)).toEqual(["whoosh-fast-soft", "whoosh-fast-soft"]);
+    const kept = planSfx({ ...base, keytextMoments: [4.5] });
+    expect(kept.map((e) => e.sound)).toContain("pop-medium-in");
+  });
+  it("alternates the pops over the ones kept only", () => {
+    const ev = planSfx({ ...base, keytextMoments: [1, 4.1, 5, 6] });
+    expect(ev.filter((e) => e.sound.startsWith("pop")).map((e) => e.sound)).toEqual(["pop-medium-in", "pop-large-in", "pop-medium-in"]);
+  });
+  it("shimmer gain is SFX_GAIN_DB only, pops and whooshes keep the under-voice level", () => {
+    const ev = planSfx({ ...base, durations: [4, 4], keytextMoments: [2], ctaStart: 8 });
+    expect(ev.find((e) => e.sound === "shimmer-medium-bright")!.gainDb).toBe(SFX_GAIN_DB);
+    expect(ev.find((e) => e.sound === "pop-medium-in")!.gainDb).toBe(-2 + SFX_GAIN_DB);
+    expect(ev.find((e) => e.sound === "whoosh-fast-soft")!.gainDb).toBe(-2 + SFX_GAIN_DB);
   });
   it("drops moments past the end of the video", () => {
     expect(planSfx({ ...base, durations: [4], keytextMoments: [4.5] })).toEqual([]);
