@@ -41,6 +41,7 @@ Tạo mã mới sẽ làm máy đang dùng mã cũ mất kết nối. Không dá
 ## 4. Một việc dựng chạy thế nào
 
 - Runner nhận từng việc một. Claude Code được chạy với câu lệnh mở đầu của mẫu cộng thư mục cảnh quay / kịch bản / ghi chú người dùng nhập; câu lệnh đi qua stdin, không qua shell.
+- Khi nhận việc, Muse gửi kèm `build.brand` trong payload của `/api/runner/claim`: thương hiệu của dự án (`ten`, `mau_chinh`, `mau_nhan`, `mau_chu`, `font_tieu_de`, `font_noi_dung`, `logo`, link tải hết hạn sau 1 giờ) hoặc `null` nếu dự án không dùng thương hiệu. Runner thêm khối thương hiệu vào cuối câu lệnh mở đầu để skill dùng làm gợi ý (màu, font, logo). Muse cũ không gửi trường này.
 - Skill in `MUSE_STEP: <bước>` để Muse hiện bước đang làm; nhật ký hiện 30 dòng cuối trên trang dự án.
 - Khi xong, skill ghi `muse-result.json` trong thư mục việc: `{"video": "<đường dẫn MP4>"}` hoặc `{"error": "<lý do>"}`. Runner gửi video (tối đa 2 GB) về Muse; video ở trạng thái **Chờ duyệt**.
 - Bấm **Dừng việc dựng** trên trang dự án: Runner dừng Claude và các tiến trình con trong vòng vài giây.
