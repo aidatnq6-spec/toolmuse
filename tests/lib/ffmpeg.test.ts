@@ -1,9 +1,17 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import * as cp from "node:child_process";
+
+// Passthrough spy so a test can read the exact ffmpeg arguments.
+vi.mock("node:child_process", async (orig) => {
+  const m = await orig<typeof import("node:child_process")>();
+  return { ...m, spawn: vi.fn(m.spawn) };
+});
 import { mkdtempSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runFfmpeg, probe, mergeScenes, renderSubtitleFrame, videoFilterChain, detectSpeechBounds, logoFilter, ctaLayout, measureLoudness, transitionSeconds, sceneStarts, ctaCardFilter } from "@/lib/media/ffmpeg";
 import { buildAss, RenderSettingsSchema } from "@/lib/media/subtitles";
+import type { SfxEvent } from "@/lib/media/sfx";
 import type { BrandLook } from "@/lib/brand/look";
 import { mkdirSync, copyFileSync } from "node:fs";
 
@@ -246,4 +254,48 @@ describe("brand look in the merge", () => {
     expect(info.duration).toBeGreaterThan(4.2);
     expect(info.duration).toBeLessThan(4.8);
   }, 120_000);
+});
+
+describe("sfx in the merge", () => {
+  const events: SfxEvent[] = [
+    { sound: "whoosh-medium-medium", at: 1.5, gainDb: -9 },
+    { sound: "pop-medium-in", at: 0.5, gainDb: -8 },
+    { sound: "pop-medium-in", at: 2.5, gainDb: -8 },
+    { sound: "shimmer-medium-bright", at: 3.2, gainDb: -9 },
+  ];
+  const clips = () => [p("a.mp4"), p("b.mp4")];
+
+  it("mixes the sounds in without changing the video length", async () => {
+    const lt = RenderSettingsSchema.parse({ transition: "luot" });
+    await mergeScenes({ clips: clips(), settings: lt, out: p("sfx-off.mp4") });
+    await mergeScenes({ clips: clips(), settings: lt, sfx: events, out: p("sfx-on.mp4") });
+    const off = await probe(p("sfx-off.mp4"));
+    const on = await probe(p("sfx-on.mp4"));
+    expect(on.hasAudio).toBe(true);
+    expect(Math.abs(on.duration - off.duration)).toBeLessThanOrEqual(0.05);
+  }, 120_000);
+
+  it("skips a sound whose file is missing and still merges", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const bad = [{ sound: "nope" as SfxEvent["sound"], at: 1, gainDb: -8 }, events[1]];
+    await mergeScenes({ clips: clips(), settings, sfx: bad, out: p("sfx-missing.mp4") });
+    expect((await probe(p("sfx-missing.mp4"))).hasAudio).toBe(true);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  }, 120_000);
+
+  it("builds the same ffmpeg args with sfx undefined, empty, or all files missing", async () => {
+    const argsOf = async (sfx?: SfxEvent[]) => {
+      const spy = vi.mocked(cp.spawn);
+      spy.mockClear();
+      await mergeScenes({ clips: clips(), settings, sfx, out: p("sfx-args.mp4") });
+      return (spy.mock.calls.find((c) => c[0] === (process.env.FFMPEG_PATH ?? "ffmpeg"))![1] as string[]).join(" ");
+    };
+    const none = await argsOf(undefined);
+    expect(await argsOf([])).toBe(none);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await argsOf([{ sound: "nope" as SfxEvent["sound"], at: 1, gainDb: -8 }])).toBe(none);
+    warn.mockRestore();
+    expect(await argsOf(events)).not.toBe(none);
+  }, 180_000);
 });

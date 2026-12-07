@@ -1,8 +1,8 @@
 import { resolve } from "node:path";
-import { CTA_SECONDS } from "./ffmpeg";
-import type { RenderSettings } from "./subtitles";
+import { CTA_SECONDS } from "@/lib/media/constants";
+import type { RenderSettings } from "@/lib/media/subtitles";
 
-export { KEYTEXT_POP_SECONDS } from "./subtitles";
+export { KEYTEXT_POP_SECONDS } from "@/lib/media/subtitles";
 
 /** CC0 sounds from wyzowl/sfx-kit (see assets/sfx/LICENSE-CC0.txt), 16-bit 48 kHz WAV. */
 export const SFX_DIR = resolve(process.cwd(), "assets/sfx");
