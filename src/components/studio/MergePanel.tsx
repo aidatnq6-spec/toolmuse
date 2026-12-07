@@ -241,6 +241,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
             </div>
           )}
           {latest?.expired && <p className="text-xs text-muted">Video đã quá 30 ngày và đã được xóa. Hãy ghép lại.</p>}
+          {latest?.status === "done" && !latest.expired && latest.sheetPending && <p className="self-start text-xs text-muted">Đang tạo bảng khung hình…</p>}
           {latest?.status === "done" && !latest.expired && latest.sheet && <ContactSheet sheet={latest.sheet} onSeek={(t) => seekVideo(videoRef.current, t)} />}
           {latest?.status === "done" && !latest.expired && <ReviewBox render={latest} refresh={refresh} />}
         </div>

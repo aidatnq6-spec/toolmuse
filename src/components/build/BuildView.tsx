@@ -27,7 +27,7 @@ export function BuildView({ initial }: { initial: BuildViewDTO }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const { build, render, project } = view;
   const posting = !!render?.posts.some((p) => p.status === "queued" || p.status === "running");
-  const active = build.status === "queued" || build.status === "running" || posting;
+  const active = build.status === "queued" || build.status === "running" || posting || !!render?.sheetPending;
 
   const refresh = useCallback(async () => {
     setView(await api<BuildViewDTO>(`/api/projects/${project.id}/build`));
@@ -133,6 +133,7 @@ export function BuildView({ initial }: { initial: BuildViewDTO }) {
           ) : (
             render.expired && <p className="text-sm text-muted">Video đã quá 30 ngày và đã được xóa.</p>
           )}
+          {!render.expired && render.sheetPending && <p className="self-start text-xs text-muted">Đang tạo bảng khung hình…</p>}
           {!render.expired && render.sheet && <ContactSheet sheet={render.sheet} onSeek={(t) => seekVideo(videoRef.current, t)} />}
           {!render.expired && <ReviewBox render={render} refresh={refresh} />}
         </section>

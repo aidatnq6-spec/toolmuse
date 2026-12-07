@@ -106,4 +106,16 @@ describe("GET /api/projects/[id]", () => {
     expect(withSheet[0].sheet).toMatchObject({ cols: 5, rows: 4 });
     expect(withSheet[0].sheet.times).toHaveLength(20);
   });
+
+  it("flags sheetPending only while a sheet job for a done render is queued or running", async () => {
+    const { user, project } = await seedProject();
+    const render = await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/out.mp4" } });
+    const pending = async () => (await (await GET(await get(user.id), ctx({ id: project.id }))).json()).renders[0].sheetPending;
+    expect(await pending()).toBe(false);
+    for (const [status, want] of [["queued", true], ["running", true], ["done", false], ["failed", false]] as const) {
+      await db.job.deleteMany();
+      await db.job.create({ data: { userId: user.id, projectId: project.id, renderId: render.id, type: "render_sheet", status } });
+      expect(await pending()).toBe(want);
+    }
+  });
 });

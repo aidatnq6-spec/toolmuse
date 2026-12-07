@@ -8,7 +8,7 @@ type Sheet = NonNullable<RenderDTO["sheet"]>;
 export function seekVideo(video: HTMLVideoElement | null, t: number) {
   if (!video) return;
   video.currentTime = t;
-  video.scrollIntoView({ behavior: "smooth", block: "center" });
+  video.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 /** 20 frames of the finished video in one picture; clicking a frame calls onSeek with that frame's time. */

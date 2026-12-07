@@ -55,6 +55,8 @@ export type RenderDTO = {
   publishTargets: Platform[];
   /** Contact sheet of the finished video (20 frames, click to seek); absent until the sheet job has made it. */
   sheet?: { url: string; cols: number; rows: number; times: number[] };
+  /** True while the sheet is still being cut (a render_sheet job is queued or running), so the UI keeps polling. */
+  sheetPending: boolean;
   createdAt: string;
 };
 
@@ -105,7 +107,10 @@ const sheetOf = async (r: Render): Promise<RenderDTO["sheet"]> => {
 };
 
 /** One render as the UI shows it, with short-lived signed URLs (download named after the project). */
-export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: string, publishTargets: Platform[] = []): Promise<RenderDTO> => ({
+export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: string, publishTargets: Platform[] = []): Promise<RenderDTO> => {
+  const sheet = r.status === "done" ? await sheetOf(r) : undefined;
+  const sheetPending = r.status === "done" && !sheet && (await db.job.count({ where: { renderId: r.id, type: "render_sheet", status: { in: ["queued", "running"] } } })) > 0;
+  return {
   id: r.id,
   status: r.status,
   videoUrl: r.status === "done" ? await url(r.outputKey) : undefined,
@@ -119,9 +124,11 @@ export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: st
   review: { status: r.reviewStatus, note: r.reviewNote, reviewedAt: r.reviewedAt?.toISOString() ?? null },
   posts: [...(r.posts ?? [])].sort((a, b) => PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform)).map(postDTO),
   publishTargets,
-  sheet: r.status === "done" ? await sheetOf(r) : undefined,
+  sheet,
+  sheetPending,
   createdAt: r.createdAt.toISOString(),
-});
+  };
+};
 
 /** Everything the wizard needs, with short-lived signed URLs. Null if the project is not the user's. */
 export async function getProjectStatus(userId: string, projectId: string): Promise<ProjectStatusDTO | null> {
