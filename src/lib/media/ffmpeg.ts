@@ -44,14 +44,16 @@ function isUsableSound(file: string): Promise<boolean> {
   return known;
 }
 
-export type ProbeInfo = { duration: number; hasAudio: boolean; audioStreams: number; width?: number; height?: number };
+/** `duration` is the container's; `videoDuration` is the first video stream's (absent when the container does not say). */
+export type ProbeInfo = { duration: number; videoDuration?: number; hasAudio: boolean; audioStreams: number; width?: number; height?: number };
 
 export async function probe(path: string): Promise<ProbeInfo> {
-  const { stdout } = await run(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type,width,height:format=duration", "-of", "json", path]);
-  const data = JSON.parse(stdout) as { streams: { codec_type: string; width?: number; height?: number }[]; format: { duration?: string } };
+  const { stdout } = await run(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type,width,height,duration:format=duration", "-of", "json", path]);
+  const data = JSON.parse(stdout) as { streams: { codec_type: string; width?: number; height?: number; duration?: string }[]; format: { duration?: string } };
   const video = data.streams.find((s) => s.codec_type === "video");
   const audioStreams = data.streams.filter((s) => s.codec_type === "audio").length;
-  return { duration: Number(data.format.duration ?? 0), hasAudio: audioStreams > 0, audioStreams, width: video?.width, height: video?.height };
+  const vd = Number(video?.duration);
+  return { duration: Number(data.format.duration ?? 0), videoDuration: vd > 0 ? vd : undefined, hasAudio: audioStreams > 0, audioStreams, width: video?.width, height: video?.height };
 }
 
 /** Work dir holding subs.ass and fonts/, so filter arguments never contain Windows drive paths. */

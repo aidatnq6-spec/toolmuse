@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AI_LABEL_NOTICE, Button, ErrorText, Notice, Segmented, Spinner, StatusBadge, api, inputClass, jsonInit } from "@/components/ui";
+import { ContactSheet, seekVideo } from "@/components/review/ContactSheet";
 import type { StudioProps } from "@/components/studio/Studio";
 import type { RenderDTO } from "@/lib/project/status";
 import { PLATFORM_LABEL } from "@/lib/publish/platforms";
@@ -35,6 +36,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
   // The end card shows the first product photo, so it needs one.
   const hasProductPhoto = data.assets.some((a) => a.kind === "product");
   const latest = data.renders[0];
+  const videoRef = useRef<HTMLVideoElement>(null);
   const working = latest && (latest.status === "queued" || latest.status === "running");
   const allVideos = data.scenes.length > 0 && data.scenes.every((s) => s.videoStatus === "done");
   const seconds = data.costEstimate?.seconds;
@@ -225,7 +227,7 @@ export function MergePanel({ data, refresh }: StudioProps) {
         <div className="flex flex-col items-center gap-3">
           {latest?.videoUrl ? (
             <>
-              <video src={latest.videoUrl} controls playsInline className="max-h-[60vh] w-full rounded-xl bg-black object-contain" />
+              <video ref={videoRef} src={latest.videoUrl} controls playsInline className="max-h-[60vh] w-full rounded-xl bg-black object-contain" />
               {latest.downloadUrl && (
                 <a href={latest.downloadUrl} className="inline-flex min-h-10 w-full items-center justify-center rounded-lg bg-ok px-4 text-sm font-semibold text-white">
                   ↓ Tải video
@@ -239,6 +241,8 @@ export function MergePanel({ data, refresh }: StudioProps) {
             </div>
           )}
           {latest?.expired && <p className="text-xs text-muted">Video đã quá 30 ngày và đã được xóa. Hãy ghép lại.</p>}
+          {latest?.status === "done" && !latest.expired && latest.sheetPending && <p className="self-start text-xs text-muted">Đang tạo bảng khung hình…</p>}
+          {latest?.status === "done" && !latest.expired && latest.sheet && <ContactSheet sheet={latest.sheet} onSeek={(t) => seekVideo(videoRef.current, t)} />}
           {latest?.status === "done" && !latest.expired && <ReviewBox render={latest} refresh={refresh} />}
         </div>
       </section>

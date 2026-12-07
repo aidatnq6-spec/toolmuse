@@ -53,6 +53,10 @@ export type RenderDTO = {
   posts: PostDTO[];
   /** Channels approving this render will post to (empty without Upload-Post set up). */
   publishTargets: Platform[];
+  /** Contact sheet of the finished video (20 frames, click to seek); absent until the sheet job has made it. */
+  sheet?: { url: string; cols: number; rows: number; times: number[] };
+  /** True while the sheet is still being cut (a render_sheet job is queued or running), so the UI keeps polling. */
+  sheetPending: boolean;
   createdAt: string;
 };
 
@@ -96,8 +100,22 @@ const url = (key: string | null | undefined, name?: string) => (key ? signedUrl(
 
 const slug = (s: string) => s.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "video";
 
+const SHEET_WAIT_MS = 15 * 60_000;
+
+const sheetOf = async (r: Render): Promise<RenderDTO["sheet"]> => {
+  const l = r.sheetLayout as { cols?: unknown; rows?: unknown; times?: unknown } | null;
+  if (!r.sheetKey || !l || typeof l.cols !== "number" || typeof l.rows !== "number" || !Array.isArray(l.times)) return undefined;
+  return { url: (await url(r.sheetKey))!, cols: l.cols, rows: l.rows, times: l.times as number[] };
+};
+
 /** One render as the UI shows it, with short-lived signed URLs (download named after the project). */
-export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: string, publishTargets: Platform[] = []): Promise<RenderDTO> => ({
+export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: string, publishTargets: Platform[] = []): Promise<RenderDTO> => {
+  const sheet = r.status === "done" ? await sheetOf(r) : undefined;
+  // Jobs older than 15 minutes are not waited for: their message was probably lost and recovery is hours away.
+  const since = new Date(Date.now() - SHEET_WAIT_MS);
+  const sheetPending =
+    r.status === "done" && !sheet && (await db.job.count({ where: { renderId: r.id, type: "render_sheet", status: { in: ["queued", "running"] }, createdAt: { gte: since } } })) > 0;
+  return {
   id: r.id,
   status: r.status,
   videoUrl: r.status === "done" ? await url(r.outputKey) : undefined,
@@ -111,8 +129,11 @@ export const renderDTO = async (r: Render & { posts?: Post[] }, projectTitle: st
   review: { status: r.reviewStatus, note: r.reviewNote, reviewedAt: r.reviewedAt?.toISOString() ?? null },
   posts: [...(r.posts ?? [])].sort((a, b) => PLATFORMS.indexOf(a.platform) - PLATFORMS.indexOf(b.platform)).map(postDTO),
   publishTargets,
+  sheet,
+  sheetPending,
   createdAt: r.createdAt.toISOString(),
-});
+  };
+};
 
 /** Everything the wizard needs, with short-lived signed URLs. Null if the project is not the user's. */
 export async function getProjectStatus(userId: string, projectId: string): Promise<ProjectStatusDTO | null> {

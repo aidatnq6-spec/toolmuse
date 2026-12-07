@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { jsonError, notFound } from "@/lib/http";
 import { withRunner } from "@/lib/build/runner-auth";
 import { runningBuildOf } from "@/lib/build/runner-builds";
+import { enqueueRenderSheet } from "@/lib/jobs/render-sheet";
 import { projectKey, putObject } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ buildId: string }> };
@@ -26,5 +27,6 @@ export const POST = (req: Request, { params }: Ctx) =>
     });
     await db.build.update({ where: { id: build.id }, data: { status: "done", renderId: render.id, finishedAt: new Date() } });
     await db.project.update({ where: { id: build.projectId }, data: { status: "done" } });
+    await enqueueRenderSheet(render, build.userId);
     return Response.json({ ok: true });
   });

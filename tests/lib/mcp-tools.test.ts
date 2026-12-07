@@ -74,6 +74,7 @@ describe("MCP tools", () => {
     expect((await fetch(link_gui, { method: "PUT", headers: { "content-type": "video/mp4" }, body: new TextEncoder().encode("mp4") })).ok).toBe(true);
     expect(await confirmVideo(a, { viec: s.viec }, BASE)).toEqual({ ok: true, data: { du_an_url: s.du_an_url } });
 
+    expect(await db.job.findMany({ where: { type: "render_sheet" } })).toMatchObject([{ renderId: (await db.render.findFirstOrThrow({ where: { projectId: build.projectId } })).id, userId: a.id, status: "queued" }]);
     const view = await getBuildView(a.id, build.projectId);
     expect(view?.build).toMatchObject({ status: "done", step: "Cắt lời" });
     expect(view?.render?.review.status).toBe("pending");

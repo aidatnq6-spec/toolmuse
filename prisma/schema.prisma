@@ -42,6 +42,8 @@ enum JobType {
   image_ideas
   image_gen
   image_text
+  /// 20-frame contact sheet of a finished render.
+  render_sheet
 }
 
 model User {
@@ -164,8 +166,12 @@ model Render {
   reviewStatus ReviewStatus @default(pending)
   reviewNote   String?
   reviewedAt   DateTime?
+  /// 20-frame contact sheet (JPEG) and its grid: { cols, rows, times }. Built by a render_sheet job after the render is done.
+  sheetKey     String?
+  sheetLayout  Json?
   createdAt    DateTime   @default(now())
   posts        Post[]
+  jobs         Job[]
 }
 
 enum SocialPlatform {
@@ -229,6 +235,8 @@ model Job {
   imageSet   ImageSet?  @relation(fields: [imageSetId], references: [id], onDelete: Cascade)
   imageId    String?
   image      GeneratedImage? @relation(fields: [imageId], references: [id], onDelete: Cascade)
+  renderId   String?
+  render     Render?    @relation(fields: [renderId], references: [id], onDelete: Cascade)
   status     StepStatus @default(queued)
   attempt    Int        @default(0)
   error      String?
@@ -237,6 +245,7 @@ model Job {
   createdAt  DateTime   @default(now())
 
   @@index([userId, type, status])
+  @@index([renderId])
 }
 
 model UserPreset {

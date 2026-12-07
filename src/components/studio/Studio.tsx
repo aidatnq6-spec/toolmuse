@@ -30,7 +30,8 @@ export function Studio({ initial, sceneSeconds }: { initial: ProjectStatusDTO; s
   const st = stepState(data);
   // Keep polling while a step runs or an approved video is still being posted.
   const posting = data.renders.some((r) => r.posts.some((p) => p.status === "queued" || p.status === "running"));
-  const working = st.running.some(Boolean) || posting;
+  const sheetPending = data.renders.some((r) => r.sheetPending);
+  const working = st.running.some(Boolean) || posting || sheetPending;
   useEffect(() => {
     if (!working) return;
     const t = setInterval(() => refresh().catch(() => {}), 2500);

@@ -61,6 +61,13 @@ describe("POST /api/projects/[id]/script", () => {
     expect((await res.json()).error).toBe("Hãy hoàn tất phần cấu hình trước");
   });
 
+  it("re-runs the script while only a contact-sheet job is pending", async () => {
+    const { user, project } = await seedProject();
+    await db.job.create({ data: { userId: user.id, projectId: project.id, type: "render_sheet", status: "queued" } });
+    const res = await POST(req("POST", await cookieFor(user.id)), ctx({ id: project.id }));
+    expect(res.status).toBe(200);
+  });
+
   it("queues a script job and marks the project scripting", async () => {
     const { user, project } = await seedProject();
     const res = await POST(req("POST", await cookieFor(user.id)), ctx({ id: project.id }));

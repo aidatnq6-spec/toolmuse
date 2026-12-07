@@ -91,4 +91,35 @@ describe("GET /api/projects/[id]", () => {
     const body = await (await GET(await get(user.id), ctx({ id: project.id }))).json();
     expect(body.renders[0]).toMatchObject({ posts: [], publishTargets: [] });
   });
+
+  it("gives each render its own contact sheet, only when both columns are set", async () => {
+    const { user, project } = await seedProject();
+    const times = Array.from({ length: 20 }, (_, i) => i + 0.5);
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/old.mp4", sheetKey: "u/x/sheet.jpg", sheetLayout: { cols: 5, rows: 4, times } } });
+    await new Promise((r) => setTimeout(r, 10));
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/new.mp4" } });
+    await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/half.mp4", sheetKey: "u/x/s2.jpg" } });
+    const body = await (await GET(await get(user.id), ctx({ id: project.id }))).json();
+    const withSheet = body.renders.filter((r: { sheet?: unknown }) => r.sheet);
+    expect(withSheet).toHaveLength(1);
+    expect(withSheet[0].sheet.url).toMatch(/^http/);
+    expect(withSheet[0].sheet).toMatchObject({ cols: 5, rows: 4 });
+    expect(withSheet[0].sheet.times).toHaveLength(20);
+  });
+
+  it("flags sheetPending only while a sheet job for a done render is queued or running", async () => {
+    const { user, project } = await seedProject();
+    const render = await db.render.create({ data: { projectId: project.id, settings: {}, status: "done", outputKey: "u/x/out.mp4" } });
+    const pending = async () => (await (await GET(await get(user.id), ctx({ id: project.id }))).json()).renders[0].sheetPending;
+    expect(await pending()).toBe(false);
+    for (const [status, want] of [["queued", true], ["running", true], ["done", false], ["failed", false]] as const) {
+      await db.job.deleteMany();
+      await db.job.create({ data: { userId: user.id, projectId: project.id, renderId: render.id, type: "render_sheet", status } });
+      expect(await pending()).toBe(want);
+    }
+    // A job whose message was lost must not keep the page polling for hours.
+    await db.job.deleteMany();
+    await db.job.create({ data: { userId: user.id, projectId: project.id, renderId: render.id, type: "render_sheet", status: "queued", createdAt: new Date(Date.now() - 20 * 60_000) } });
+    expect(await pending()).toBe(false);
+  });
 });

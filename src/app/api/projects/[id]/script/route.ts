@@ -23,7 +23,7 @@ export const POST = (req: Request, { params }: Ctx) =>
     if (noKey) return noKey;
 
     const pending = await db.job.findMany({
-      where: { projectId: project.id, status: { in: ["queued", "running"] } },
+      where: { projectId: project.id, status: { in: ["queued", "running"] }, type: { not: "render_sheet" } },
       select: { type: true },
     });
     if (pending.some((j) => j.type === "script")) return jsonError("Đang lập kịch bản, vui lòng đợi", 409);

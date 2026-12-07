@@ -62,6 +62,7 @@ describe("handleRender", () => {
     expect(info).toMatchObject({ width: 1080, height: 1920 });
     expect(info.duration).toBeCloseTo(4, 0);
     expect((await db.project.findUniqueOrThrow({ where: { id: project.id } })).status).toBe("done");
+    expect(await db.job.findMany({ where: { type: "render_sheet" } })).toMatchObject([{ renderId: render.id, projectId: project.id, userId: user.id, status: "queued" }]);
   }, 120_000);
 
   it("stores caption and hashtags after merging", async () => {

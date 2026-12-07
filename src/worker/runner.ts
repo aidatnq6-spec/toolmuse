@@ -96,8 +96,8 @@ export async function runJob(jobId: string): Promise<RunResult> {
   try {
     handler = handlers.get(job.type);
     if (!handler) throw new Error(`no handler for ${job.type}`);
-    // Posting goes through Upload-Post with its own key; re-drawing an image's text and offline test mode never call Google.
-    const needsGoogle = job.type !== "publish" && job.type !== "image_text" && env.MEDIA_MODE !== "offline";
+    // Posting goes through Upload-Post with its own key; re-drawing an image's text, the contact sheet (ffmpeg only) and offline test mode never call Google.
+    const needsGoogle = job.type !== "publish" && job.type !== "image_text" && job.type !== "render_sheet" && env.MEDIA_MODE !== "offline";
     apiKey = job.type === "publish" ? null : await getUserKey(job.userId);
     if (!apiKey && needsGoogle) throw new UserError("Bạn chưa nhập API key");
     if (!(await claim(job))) return "deferred";
